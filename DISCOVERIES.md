@@ -137,14 +137,44 @@ From the range-fetched, decoded 27.0.1 `kernelcache.release.d23`:
 - DART-side race surface (`t8110dart`, `VIOLATION_T8110_DART_*` family) is
   compiled into all T8150 builds — a SAPT-free fallback lead.
 
+**Everything through §7 was derived statically** (disassembly +
+fact-checking). **§8 records the later on-device phase** (live iPhone
+Air, 27.0.1, Terminus KRW): tagged [VERIFIED-on-device] where
+receipted.
+
 ---
 
-**The one-line state of the research**: a verified SPTM synchronization flaw
-whose SPTM side is deterministic, whose trigger surface is fully compiled in
-(app-sandbox openability [OPEN]), and whose exploitability hinges on one
-never-run device experiment
-(one clean stale GPU access on T8150 with the ctx-teardown trigger). Not a
-bypass, not a PoC — the strongest candidate chain in the public record, with
-every hypothetical link labeled as such. See
-[`research/sptm-jailbreak-chain.md`](research/sptm-jailbreak-chain.md) §11
-for the full provenance/demonstration-status statement.
+## 8. On-device experiments (live iPhone Air, 27.0.1, Terminus KRW) —
+2026-12-30
+
+The research moved from static decode to hardware receipts, using the
+Terminus KRW primitive (public, ANE plane-ID OOB) and live TTBAT reads
+via the IOUAT init globals (§F20). Results, newest first:
+
+- **p431 — in-flight stale-translation attempt: verified negative
+  (F23).** Victim SIGKILLed with ~10.3k pending GPU marker dispatches
+  (self-sustaining queue, drain-receipted); a fresh claimer ctx live 9s
+  post-death swept 576MB × 3 rounds of recycled pages: **zero foreign
+  markers**, claimer control live. The dead ctx's queued GPU writes do
+  NOT land on pages recycled to a new ctx in the ep11 → free → recycle
+  → ep10 window. The **realloc-window variant (live ctx, free+realloc,
+  no death) is now the critical-path item**.
+- **p429/p430 — the full ctx lifecycle bracket (F21/F22).** App-level
+  Metal *does* drive ep10 (slot 8 SET within ~40ms of first Metal use)
+  and ep11 at task death (freed, root residue preserved by the masked
+  clear `0x00000000FFFFFFFE`; `state->context_id` reset to 0xFFFF by
+  ep11 itself). Refutes F17's strong form; corrects the earlier
+  "plain str pair" reading.
+- **p428 — live TTBAT cartography (F20).** With the runtime sysctls dead
+  (ENOENT, F18), the IOUAT-init globals give direct KRW reads of TTBAT:
+  9 valid ctx slots live on a stock device, ep10 §3 descriptor encoding
+  confirmed in silicon.
+- **p427 — compact UAT_UNMAP cartography: self-verified negative** —
+  the plain-launch path leaves no observable window there.
+
+**The one-line state**: the SPTM-side race is deterministic and the
+trigger surface is receipted live (ep10/ep11 driven by an ordinary app);
+the first stale-write variant (in-flight, cross-ctx) is now
+hardware-refuted, and the remaining question is the realloc-window
+variant inside one live ctx — the original F4 premature-completed
+window, still untested on silicon.
