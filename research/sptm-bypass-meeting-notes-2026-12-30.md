@@ -327,3 +327,17 @@ its delivery mechanism), **Q3** (reset channel: `reconfig-firmware`/
 `reboot-firmware` receipted at string level), **Q4** (KRW inventory check),
 **Q5** (endgame spec). Device-gated opens: staging-buffer lifetime;
 re-load staging window.
+
+**Q2 CLOSED (2026-12-30 late-evening, F43).** DMA-write gadget located and
+bounded in `SmartIO.dec`: the DMASHIM AXI master consumes per-op
+descriptors `{regbase, buffer+0x10, len+0x24, addr64+0x28}` and programs
+`(addr64, len)` directly into the channel register block
+(`0x3370–0x3388`). The addr64 producer is a per-op vtable call
+(`[obj+0x18]` at `0x1be8` → stored at `0x1bf8`) — the `_getDARTMapping`
+seam upstream names. Minimal gadget = one vtable-slot redirect patch,
+deliverable via the F42 patchbay seam. Chain shape: KRW → corrupt staged
+patchbay → loader bakes → DMA op → arbitrary physical write behind SPTM.
+Full receipts in
+[`silentio-dma-gadget-2026-12-30.md`](silentio-dma-gadget-2026-12-30.md).
+Remaining: exact vtable slot (configure-path decode, static), Q3 reset
+channel, Q4 KRW inventory, Q5 endgame spec.
