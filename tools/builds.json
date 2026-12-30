@@ -1,0 +1,18 @@
+{
+  "27.0.1-24A446": {
+    "url": "https://updates.cdn-apple.com/2026FallFCS/91255a6b-fab1-4e33-a38a-6de41a2bb61c/iPhone18,4_27.0.1_24A446_Restore.ipsw",
+    "sha256": "31bb0febff538c8f5c7695216bc2e4f3f55c66c489b8835d035428000fe55693"
+  },
+  "27.2b1-24B5084k": {
+    "url": "https://updates.cdn-apple.com/2026FallSeed/591ff3e4-9b74-448e-b6a7-1a2ddc83fd07/iPhone18,4_27.2_24B5084k_Restore.ipsw",
+    "sha256": "8011429201dd5e31eff879d6a748bd35004d65cf8b9fbd9a8413617fb0d8bb24"
+  },
+  "27.2b3-24B5099f": {
+    "url": "https://updates.cdn-apple.com/2026FallSeed/749c9b50-0689-481a-8c1f-87fbe3e432ad/iPhone18,4_27.2_24B5099f_Restore.ipsw",
+    "sha256": "e578a8669d096ef56a78eb3fe8a4e6e26592db41620c6e419e525c6998d72991"
+  },
+  "27.2.1-24B156": {
+    "url": "local:firmware/iPhone18,4_27.2.1_24B156_Restore.ipsw",
+    "sha256": "2b7a00c95d50b33ed096e7b53d8044be7c77470cef2601f27b834689963e8e53"
+  }
+}

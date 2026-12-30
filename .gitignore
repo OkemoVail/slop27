@@ -1,0 +1,13 @@
+# Firmware binaries — never commit (multi-GB IPSWs; see AGENTS.md)
+firmware/*.ipsw
+firmware/*.ipsw.partial
+firmware/*.im4p
+firmware/*.dec
+firmware/*.bin
+
+# Decoded working corpus lives in /tmp/opencode/sptm-corpus/ (never committed)
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store
