@@ -81,8 +81,15 @@ Fresh range-fetch of `24C101` SPTM (`SPTM-820.60.12|2026-11-14`,
 1,327,136 B; DT re-checked: `verify-gmmu-tlbis-at-sync` still absent,
 `issue-gmmu-tlbis-at-retype`=1, `uat-enforce-gpu-carveout`=0).
 
-- `set_ctx_id` entry `0xfffffff0270c82a4`, size 0x17c (assert-refs at
-  `0x…c84a4`/`0x…c850c`/`0x…c856c`/`0x…c8604`). Sync-class census:
+- `set_ctx_id` entry `0xfffffff0270c82a4`, size 0x37c (assert-refs at
+  `0x…c84a4`/`0x…c850c`/`0x…c856c`/`0x…c8604`. **[CORRECTED 2026-12-30
+  night: the size here was first recorded as 0x17c — a transcription
+  error; re-measured 0x37c in 27.2.1 AND 27.3.1 AND 27.0.1, all three
+  builds, string-anchored (`sptm_uat_set_ctx_id`/
+  `validate_uat_context_id`), F47 §2. The 0x37c figure matters: it is
+  the exact "unchanged accessor" size the public SlGJNF table pairs with
+  b1's `0x…b8100` — their row is ep10 itself, misidentified; the torn
+  pair survives the fix byte-for-byte.]**) Sync-class census:
   `casab` guard @ `0x…c8314`, **`dmb osh` @ `0x…c83a8` — the only
   barrier** — guard `caslb` releases. No TLBI, no Dekker, no `+0x81` gate
   read, no counter participation.

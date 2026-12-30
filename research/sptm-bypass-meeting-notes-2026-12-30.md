@@ -267,7 +267,16 @@ vector our own Dec-29 qualification
 device's firmware bytes. This is no longer our speculative candidate; it is
 publicly confirmed working on firmware bytes that are SHA-256-identical on
 our device (`9c9ec540…a85a3a801`, byte-verified tonight against our local
-extract).
+extract). **[CORRECTED 2026-12-30 night (F47 §5): the attribution and the
+technique identity are separate receipts. Attribution is now grounded: the
+find is SL4TER (@S14T3R), X status 2138201305084842131, with 0xjohnny's
+confirmation post naming "congrats to @S14T3R" — fetched and receipted this
+session. Technique identity — that the publicly-confirmed bypass IS the
+silentIO/SmartIO vector — is NOT a public statement and does not survive
+the §12 correction: the X posts do not name the technique. Read this
+section's technique claims as our inference at time of writing, superseded
+by §12's cursed-race reprioritization; the SL4TER/0xjohnny attribution
+stands on its own receipts.]**
 
 **Register discipline.** silentIO work is tagged **INTEGRATION (public
 technique)**, not ORIGINAL RESEARCH. Our Dec-29 qualification predates the
