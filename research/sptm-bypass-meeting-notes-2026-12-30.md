@@ -391,3 +391,26 @@ corpus, cross-checked against SlGJNF and the a446-b3 rerun JSON —
 sufficient static material is now in hand to write the mechanism
 reconstruction (race window, fix semantics, DT-disarm, premature-
 completion core per binary-verification §2/§3/§4–5/§6.1).
+
+**Item 2 CLOSED (2026-12-30 night, F46).** The cursed-race
+reconstruction is written up in full:
+[`sptm-cursed-race-reconstruction-2026-12-30.md`](sptm-cursed-race-reconstruction-2026-12-30.md).
+Mechanism, premature-completion core, fix semantics, DT disarm, second
+site, and — new this session — the no-shared-lock receipt that unserializes
+the ctx-teardown→retype interval (binary-verification §8's last open
+static question, closed by entry decodes of both functions). Exploitation
+geometry maps onto the ctx-pool ep11→ep10 candidate with every
+neighboring kill receipt absent. Remaining unknowns are the two
+on-device ones (GMMU re-walk survival on T8150, the real realloc
+interval) — both need a fresh instrument design; the mid-chain shape
+is dead per F38–F40.
+
+**Queue state after F45/F46:** the cursed-race reconstruction is
+statically complete. Next ranks: (a) fresh on-device instrument design
+for the two remaining unknowns (post-bypass primitive, or an
+off-chain poll design that escapes F40's chain-heap hazard), (b) the
+reachability/trigger-placement question (which in-kernel path drives
+the vulnerable interleaving with attacker-controlled timing), (c)
+SmartIO INTEGRATION receipts as fallback. Presscarve v2 stays gated on
+its positive control; the F37 resume-seam family stays collapsed on
+the K1/loader-baked-slot writability question.
