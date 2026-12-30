@@ -141,6 +141,34 @@ disassembly (F10's t8110dart table 3).
   device queue = 4 items, single session, behind p439; chain-skip
   marker removal required first
 
+## p439 CLOSED (2026-12-31 ~03:35 HKT) — both cursed-race geometries negative
+
+- **Gate 1 PASS**: the PT_LANDED band (<~100MB free) is reachable AND
+  sustainable on T8150 — bandprobe receipts: baseline 1276–1390MB at rest;
+  1536MB churn + 1024MB bait → minFreeMB=69 sustained 60+s (in-app alone).
+- **H1-R NEGATIVE at the retype-site geometry** (r4, the adjudicating run):
+  ptlure with incompressible churn (arc4random) + external apps held
+  freeMB 84–127 for ~3 minutes with a live-GPU-mapped 256MB victim under
+  214,528 in-flight marker dispatches — zero foreign words in CPU
+  readback. Valid in-band, witness-armed, run to completion.
+- With F50 (task-death negative), **both cursed-race on-device geometries
+  are adjudicated negative on T8150/27.0.1 in our harness shapes** (F52).
+- **Pressure methodology corrected permanently** (F52 instrument receipts):
+  1. Compressible churn (memset fill) is defeated by the kernel compressor
+     in seconds — all pressure runs now use arc4random_buf (churnraw=1).
+  2. memlvl diverges from true pressure (free=69MB reads memlvl 37) —
+     freeMB via host_statistics64 is the pressure channel.
+  3. Band entry is reservoir-dependent: external apps must eat the
+     post-jetsam rebalance before in-app churn can hold the band.
+  4. presscarve PHASE0 channel (c) blindness root-caused: the IOUAT walk
+     runs before MTLCreateSystemDefaultDevice → ctx_id=0xffff always
+     (sharpens F28 with a mechanism).
+- **Consequence**: the cursed race at the harness-observable retype-site
+  level is closed; the remaining cursed-race unknowns are at the SPTM-
+  protocol seam (ep10 SET_CTX_ID torn pair, F36/F47 — on-device interval
+  still open). Next device work: SmartIO Q4 items (chain-skip REMOVED —
+  done this session via bandprobe unstage receipt).
+
 ## Discipline reminders
 
 - Cursed-race work is tagged **RECONSTRUCTION-FROM-PUBLIC-PATCH**;
