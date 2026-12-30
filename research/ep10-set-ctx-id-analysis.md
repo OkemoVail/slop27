@@ -163,6 +163,23 @@ All addresses unslid kernelcache VAs.
 
 ### Consequence: the death path is a trigger of its own `[VERIFIED shape]`
 
+> **[CORRECTED 2026-12-30, deathpath on-device run]**: The "user-reachable
+> SPTM panic" consequence below was **refuted on hardware** (experiment
+> dp30-2, receipts in `/tmp/opencode/terminus-docs/dp-receipt4.txt`):
+> Terminus armed a live Metal context (GPU write receipted LIVE), wrote
+> `deathpath-arm.txt`, then self-SIGKILLed with an in-flight command buffer
+> and no Metal teardown. **No panic, no reboot, no new panic log** — the
+> death path absorbed the live context cleanly. The assert's *static* shape
+> is unchanged (the `context_id == 0xFFFF` check is real in the binary),
+> but some kernel-side path the static analysis missed releases or defers
+> the ctx before `destroy_state` runs (candidates: `commitUnmaps`-driven
+> ep11 call from `taskDied`'s queue drain, a driver-level close/teardown
+> callback racing task death, or the assert serving a different state
+> family). **The "proves the ordering is load-bearing" corollary is dead**;
+> the F11 realloc window statement survives on its own static evidence.
+> The device experiment is now part of the ep11/ep10 on-device evidence
+> ledger — the first on-device probe of this protocol to date.
+
 `sptm_uat_destroy_state` @ `0xfffffff0270bae54` (SPTM image, entry via
 the `sptm_uat_destroy_state` string assert-refs at `0x…bb118`/`0x…bb180`)
 **asserts `state->context_id == 0xFFFF`** before freeing the state:
@@ -175,12 +192,17 @@ remove first, **SPTM panics the device**. Two implications:
    REMOVE_CTX_ID path** (the fire-and-forget TLBI path, F1/F4) — there is
    no alternate death-time release. The F11 realloc window is therefore
    exactly `ep11 remove` → (pool) → `ep10 set`, as hypothesized.
+   *[This paragraph's "no alternate death-time release" claim is
+   contradicted by the dp30-2 device run — see correction above. The
+   realloc-window consequence for F11 stands on the ep10/ep11 static
+   evidence alone.]*
 2. A user process that dies with its GPU context still holding a live
    ctx (e.g. killed between Metal context creation and normal teardown)
    forces the destroy-state assert — a **user-reachable SPTM panic**, a
    denial-of-service receipt of the protocol gap (not an infosec
    primitive, but a clean negative control for on-device work: it
    proves the remove-before-destroy ordering is load-bearing).
+   *[REFUTED by dp30-2 — see correction above. Kept for the record.]*
 
 ### Ctx-slot reallocation ordering (kernel side)
 
