@@ -293,6 +293,57 @@ allocated (probably not: `init_state` starts ctx at 0xFFFF).
   p427's queue-churn arm approximated (97,836 teardown cycles) without
   producing a stale receipt.
 
+## 7b. Live TTBAT cartography (p428, 2026-12-30) `[VERIFIED]`
+
+With the `kern.sptm.event_counters.*` channel dead (F18), the direct read
+is the only observability route — and it works. Kernel-side anchor: the
+IOUAT init function (`0x…b4231a0`, 24A446 kernelcache) stores the KVAs of
+the four SPTM gfx regions into kernel globals at init:
+
+| global (unslid) | region |
+|---|---|
+| `0xfffffe000b80ec38` | ASC carveout (`gfx-shared-region-base`) |
+| `0xfffffe000b80ec40` | TTBR1 shared L2 table (`gfx-shared-l2-region-base`) |
+| `0xfffffe000b80ec48` | **TTBAT** (`gpu-region-base`) |
+| `0xfffffe000b80ec50` | GPU handoff region (`gfx-handoff-base`) |
+
+Also receipted at init: `0xfffffe000b8b2aa0` ← firmware IOUAT object
+(the F17 ctx-carrying driver-owned object; its ctor calls
+`0x…b42397c` and stores the result at `[b8b2aa0]` when the shared-mode
+flag `[b8b2a80]` is 0).
+
+On-device (p428, iPhone Air 27.0.1, 2026-12-30 14:40): all four globals
+readable (rc=0). Regions land at `0xfffffe7511098000` /
+`0xfffffe7511118000` / **`0xfffffe751111c000`** / `0xfffffe7511120000` —
+0x4000 apart, matching the init-time region sizes (`w3=0x4000` at both
+TTBAT and handoff allocs).
+
+**TTBAT census (idle device)**: 10/64 slots nonzero, 9 with valid
+descriptor pairs:
+
+- Format confirmed live: `(root & 0x3FFFFFFC000) | (ctx << 48) | 1`
+  (ep10 §3), valid bit 0, ctx field bits 48–62 — every valid slot's ctx
+  field equals its slot index.
+- Roots cluster in the `0x100–0x102` GB PA range; the two descriptors
+  per ctx are 0x4000 apart (TTBR0/TTBR1 page-table roots of the ctx's
+  GPU address space).
+- **Slot 8 anomaly**: `d0=0x000000000226c000`, `d1=0x0000000036870000`,
+  valid bits clear but nonzero — PA-shaped residue without descriptor
+  encoding. Either a freed slot whose ep11 clear only zeroed the valid
+  bits (plain `str` pair + `dsb oshst`, per the ep10 analysis — does NOT
+  zero the whole qword), or a mid-lifecycle catch. The first shape would
+  be race-forensics gold: it receipts *how* ep11 leaves a slot after
+  teardown.
+- The fw IOUAT chain walk stopped at hop 1: `[b8b2aa0]` read
+  `0xf5fffe2416201900` — not a plain KVA (PAC-signed or packed value).
+  A different anchor is needed for the state-object ctx read; the TTBAT
+  census already answers the occupancy question without it.
+
+**Open**: which of the 9 live slots belong to the driver's fw/shared
+contexts vs. per-app clients (F17 predicts all 9 are driver/system-owned
+at idle — no app holds a ctx), and what slot-8's residue actually is.
+Both are directly answerable by the p429 snapshot-diff experiment.
+
 ## 7a. On-device experiment record (2026-12-30) `[VERIFIED receipts]`
 
 Three on-device runs on the stock iPhone Air (iPhone18,4, 27.0.1 24A446),
@@ -311,7 +362,8 @@ shape on a stock device. The decisive unknowns — a single stale GPU
 access, and the realloc interval under a *true* ep10/ep11 cycle —
 remain unobserved; per F17, any future on-device trigger must act on
 the driver-owned fw/shared IOUAT object lifecycle directly rather
-than app-level queue churn.
+than app-level queue churn. (p428's live TTBAT read — §7b — now provides
+the observability channel those triggers were missing.)
 
 ## 8. Provenance
 
