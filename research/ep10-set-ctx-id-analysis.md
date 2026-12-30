@@ -256,29 +256,62 @@ allocated (probably not: `init_state` starts ctx at 0xFFFF).
 
 - Whether the GPU/RTK ever re-walks the TTBAT slot on ordinary misses,
   or only at context-switch — i.e., what the practical lifetime of the
-  stale translation is. Needs RTK firmware analysis (the 27.0.1
-  `armfw_g18p.im4p` is on disk, 3.5 MB, im4p container not yet decoded —
-  no bvx2 stream; needs container workup).
+  stale translation is. **Partially answered 2026-12-30 (F15,
+  [`rtk-gmmu-decode.md`](rtk-gmmu-decode.md))**: all three RTK GL2
+  personalities contain zero GMMU-invalidation encodings — RTK cannot
+  self-heal the window in software; SPTM's TLBI is the only invalidation
+  path. Whether the GMMU hardware re-walks TTBAT on ordinary misses
+  remains [OPEN] (firmware cannot answer it).
 - ~~Whether XNU's context-ID allocator reuses IDs immediately (LIFO) or
   defers~~ → **answered 2026-12-30 (§6a)**: there is no XNU-side
   allocator at all — the ctx is an SPTM-side slot keyed by the IOUAT
   state object; release happens only via the explicit REMOVE_CTX_ID
-  ioctl, and the death path panics if that was skipped. The realloc
-  interval is therefore governed by the SPTM mailbox round-trip and
-  driver teardown order, not by a kernel allocator policy.
+  ioctl. ~~The death path panics if that was skipped~~ → **[CORRECTED
+  2026-12-30, §6 resolution]**: the death path *does* call ep1
+  destroy_state (traced), and dp30-2 proved it absorbs a live ctx
+  without panic because the CTXID lives on driver-owned fw/shared
+  objects, not the app's state (F17). The realloc interval is therefore
+  governed by the SPTM mailbox round-trip and driver teardown order,
+  not by a kernel allocator policy.
+- ~~Whether XNU's context-ID allocator reuses IDs immediately (LIFO) or
+  defers — kernelcache.dec is on disk; the IOUAT/AGX allocator path is
+  the next static target.~~ → **superseded** (duplicate of the bullet
+  above; its premise was refuted by dp30-2 + the F17 kernel-side trace).
 - Whether `SET_CTX_ID`'s occupied-slot panic (either-halfword valid-bit
   check at `0x…b817c`) can be reached in practice when ep11 has cleared
   the slot — i.e., whether the CAS-guard ordering guarantees the clear
   is visible. (The `dmb osh` at `0x…b81e8` publishes ep10's writes; the
   ep11 clear is a plain `str` pair + `dsb oshst` — cross-function
   visibility is per-CPU-guard serialized, so likely yes, but unproven.)
-- Whether XNU's context-ID allocator reuses IDs immediately (LIFO) or
-  defers — kernelcache.dec is on disk; the IOUAT/AGX allocator path is
-  the next static target.
 - On-device: the reallocation interval, and what the GPU does with a
   TTBAT slot whose descriptors change while translations are live.
   Same class of decisive experiment as Stage 3, but with a different
-  trigger placement (reallocation, not retype).
+  trigger placement (reallocation, not retype). Note the on-device
+  experiments to date (dp30-2, p426, p427 — §6/§7 and F16/F19) all
+  produced clean negatives under app-level pressure; per F17 the
+  trigger must drive the *driver-owned fw-context lifecycle*, which
+  p427's queue-churn arm approximated (97,836 teardown cycles) without
+  producing a stale receipt.
+
+## 7a. On-device experiment record (2026-12-30) `[VERIFIED receipts]`
+
+Three on-device runs on the stock iPhone Air (iPhone18,4, 27.0.1 24A446),
+via Terminus KRW. Receipts: `/tmp/opencode/terminus-docs/`
+(dp-receipt4.txt, krw-probe.txt / p427-krw-probe.txt).
+
+| Run | Shape | Result |
+|---|---|---|
+| dp30-2 | Live Metal ctx + in-flight command buffer, then self-SIGKILL (task death path) | GPU write LIVE pre-kill; **no panic, no reboot, no crash log** — refutes the "death with live ctx reaches the destroy_state assert" corollary (F16), resolved by the F17 trace: the app's state never carried a CTXID |
+| p426 | Full 0x4c000 cart pre (29 min) + 20k-iter deposit + cart post | `canary_hits=0`, but **self-verification lost**: the cart-pre burned the 30-min bulk-session bound, cart-post FAIL rc=-4; SPTM-side counters unreadable all run |
+| p427 | Compact 32KB carts pre/post + same 20k-iter deposit (97,836 queue teardowns, fails=0, ~100k GPU writes, 319,872 pins, 19,956 VA reuses) | **Self-verified negative**: `canary_hits=0` AND pre/post carts cell-for-cell identical (41 nonzero cells, zero diffs); `kern.sptm.event_counters.UAT_UNMAP_*` all return **ENOENT** (F18 — telemetry sysctls not registered on stock hardware); bulktest op redundant (the JB chain already holds the bulk session open on the plain-launch path) |
+
+Interpretation: app-level Metal pressure (even at ~98k driver-side
+fw-context teardowns) does not surface the race through this canary
+shape on a stock device. The decisive unknowns — a single stale GPU
+access, and the realloc interval under a *true* ep10/ep11 cycle —
+remain unobserved; per F17, any future on-device trigger must act on
+the driver-owned fw/shared IOUAT object lifecycle directly rather
+than app-level queue churn.
 
 ## 8. Provenance
 
