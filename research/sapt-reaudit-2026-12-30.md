@@ -140,12 +140,35 @@ Combined with our §4–5 DT receipts (the b3 DT arming bits
 d23ap and are absent through 27.3.1), **the cursed race stays live on our
 device on current builds** — the fix shipped structurally inert there.
 
-## 6. Bounds and next steps
+## 6. 27.2.1 cross-check — the fix does not add SAPT mutation to the ep paths
 
-- **27.0.1-only audit.** The 27.2.1 SAPT-family cross-check (do the ep
-  paths gain SAPT calls? does the revoke endpoint harden?) is pending
-  corpus time — `27.2.1-24B156/sptm.dec` is in the corpus and the same
-  scripts run unchanged.
+Same census against `/tmp/opencode/sptm-corpus/27.2.1-24B156/sptm.dec` (scripts
+`sapt23.py` / `sapt24.py`):
+
+- `sptm_uat_remove_ctx_id` `0x…c7acc`: **still zero `sapt_*` calls.** The
+  b3 fix's Dekker block is *inside* this function — `uat_dekkerlock_lock`
+  xref'd at `0x…c7d24` and `uat_sync_outer_tlb_sapt_flush` at `0x…c801c`,
+  plus the new timeout panic string — but the SAPT-touching calls it
+  gained are the *sync* path only, not permission mutations.
+- `sptm_uat_set_ctx_id` `0x…c82a4`: unchanged, zero SAPT calls.
+- `sapt_update_permissions_uat_unmap_sync` `0x…c8620`: **still zero bl
+  callers** — same refcount-release anchoring as 27.0.1.
+- The Dekker family arms in five functions: `remove_ctx_id` (ep11),
+  `unmap_sync`, `0x…c98fc` (map family), `0x…cad88`, and
+  `sapt_set_permissions(B)` `0x…10a90c` — the fix wraps the SAPT
+  permission-update paths + ep11 in the handshake.
+
+**Consequence: Apple's own fix is a receipt for the reconstruction's
+geometry.** The patch closes the TLBI-vs-GMMU *ordering* on the paths that
+mutate stage-2 state, and adds nothing SAPT-mutating to the ep11/ep10
+cycle — consistent with the race being an ordering bug in the existing
+TLBI issue, not a missing permission revocation. On d23ap the DT arming
+is absent (binary-verification §4–5), so even the fixed 27.2.1 code runs
+the pre-fix ordering on our device.
+
+## 7. Bounds and next steps
+
+- ~~27.0.1-only audit / 27.2.1 cross-check pending~~ → **done, §6.**
 - The reconstruction's remaining SAPT-external unknowns are unchanged:
   GMMU silicon re-walk behavior and the true realloc interval — the two
   the on-device experiment measures (F34's closing receipt).
@@ -164,3 +187,4 @@ device on current builds** — the fix shipped structurally inert there.
 | violation reporter tail = log+bump+return | §3, `sapt21/22.py` decode `0x…10511c`→`0x…104fd8` |
 | map/unmap PTE-embedded perms, no SAPT refcount | §4, `sapt4.py` decode `0x…b87ac`, `0x…b9a90` |
 | `perform_gmmu_tlbi_if_needed` pre-existing | §5, string table `0x…53ff`, `sapt14.py` |
+| 27.2.1 ep paths still zero-SAPT; Dekker arms in ep11 | §6, `sapt23.py` / `sapt24.py` |
