@@ -125,19 +125,56 @@ call is the seam where the patch lands. Patchbay delivery (Q1) +
 addr-redirect patch (Q2) = the full chain without touching kernel code
 after staging corruption.
 
+### 4.1 — Producer chain, fully decoded (correction of §3's reading)
+
+The `0x1be8` call's containing function starts at `0x1a00` — the **FIFO
+stream-write path** (per-shim ring/FIFO with head/tail at ring+0x20,
+window at ring+8, buffer at ring+0x10; copy loop `0x1aec–0x1b9c` writes
+to a fixed FIFO-push MMIO port, no writeback — hardware-push model). The
+call at `0x1be8` is the **stream consumer's notify callback**
+(`x20 = ring/consumer object; [x20] → vtable+0x18`), and its **return
+value is stored at `[x19+0x208]+0x28`** (`0x1bf0–0x1bf8`) — i.e. the
+notify callback returns the address the DMA hardware should use, and the
+firmware records it as the op descriptor's `addr64`. So `addr64` is not
+loaded from a static table: **it is the notify callback's return value**,
+a per-op virtual-call product.
+
+**Gadget refinement:** the minimal patch is now even smaller — a
+*return-value* redirect on the notify callback (`[x20] vtable+0x18`),
+or equivalently patching the callback target itself to `mov x0, <chosen
+addr>; ret`. Plain arm64, no PAC (0 PAC insns in image) — an injected
+`mov x0, #imm; ret` gadget anywhere in the image (e.g. overwriting any
+dead code region, or one of the 33 `__rtk_patch_*` stub bodies) gives a
+one-instruction-pair physical-write redirect. With the patchbay
+delivering that patch, no other firmware byte needs to change.
+
+### 4.2 — AP-side firmware-validation path is dead in this build
+
+`RTBuddy`'s validation logger (`0xfffffe000a8fd0a4`, reads flag
+`RTBuddy+0x216c`, prints "WARNING: Bypassing firmware validation.") has
+**zero `bl` callers** in the RTBuddy kext — a dead debug path in
+27.0.1-24A446. No AP-side post-patch content validation exists beyond
+the location-only patchbay bounds asserts (F42 §4). Coproc-side
+self-verification of the booted image is unknown [OPEN-device], but the
+patch lands in code the ASC demonstrably executes (the DMASHIM op path),
+not in a checksummed manifest region — the `_rtk_data_uuid` section is
+size 0 in this image.
+
 ## 5. Open (bounded)
 
-- **[OPEN-static]** which concrete vtable slot the `0x1be8` call
-  resolves to at runtime (the object is channel-context, constructed at
-  `configure` time — the `configure` opcode handler family `0x3050+` is
-  the construction path). Next static pass: decode the
-  configure/alloc-op handlers to the vtable install.
+- **[OPEN-static]** which concrete object/vtable slot the notify callback
+  at `0x1be8` binds to at runtime (the consumer object is constructed in
+  the configure-op handlers `0x3050+`; one more decode pass pins the
+  vtable install site).
 - **[OPEN-device]** whether the DMASHIM `count` register semantics
   (`+=len` accumulate vs. set) affects patch sizing — pure mechanics,
   settles on first receipt.
 - **[OPEN-device]** reset channel (Q3) ordering: the re-load window is
   the corruption opportunity; patch application timing vs. first DMA op
   on the corrupted channel.
+- **[OPEN-device]** coproc-side image self-verification at boot (the
+  AP-side path is dead per §4.2; the ASC-side check, if any, is receipted
+  on first device run).
 
 ## 6. Q2 verdict
 
