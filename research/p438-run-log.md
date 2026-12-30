@@ -128,3 +128,10 @@ round). The driver's round-0 `arm` timeout was a receipt-path bug
 (userspace-only plans emit to `probe-plan-receipt.txt`, not
 `krw-probe.txt`) — driver-side fix, no app change.
 
+## Device state after round 1
+
+Claimer SIGTERM'd (pid 637). The `Documents/chain-skip` marker is
+**still staged** — left in place for follow-on p438-family sessions;
+it suppresses the chain on plain launch, so REMOVE it before any
+KRW-plan session or the chain won't run.
+
