@@ -92,3 +92,52 @@ Receipt-driven constraints that shaped the build:
 **Sequence on the device:** (1) plain launch with a `selfspawn` plan →
 `SELFSPAWN-VIABLE` or `SELFSPAWN-DEAD`; (2) only on viable, chain boot with a
 `ctxrace` plan mid-chain; (3) adjudicate per the kill criteria above.
+
+---
+
+## Run adjudication (2026-12-30 evening — family closed in this shape)
+
+Three instrument-deaths, each receipted, each a different mechanism. The
+experiment never produced an evidentiary verdict on the ep11→ep10 compressed
+window; per the receipt-driven doctrine the family is closed as a mid-chain
+plan op. Full rows: F38/F39/F40 in the master findings register.
+
+### Gate 0 — v1 architecture dead on-device
+`selfspawn rc=1 (EPERM=1)` (receipt 21:22): posix_spawn of the app's own
+signed bundle binary is denied — the AMFI/sandbox exec-gate family. No
+child roles; restructured to Terminus-as-claimer / Demo-as-victim.
+
+### Instrument-death #1 — F38 (v2, 21:41)
+The 0x400 census = 64 bulk window retargets per poll = 64 ANE loads; the
+per-boot ANE budget died mid-`max-load-begin` at cumulative window 91.
+**Fix:** single-window park — the 16-byte bulk window is exactly one TTBAT
+slot; same-window re-reads are free (`didRetarget=0`). v3 walk: 10 reads,
+1.9–3.5s, zero budget burn.
+
+### Instrument-death #2 — F39 (v3, 22:27)
+The F30 untagged-zone gate refused all 64 walk reads: this boot placed the
+TTBAT at `0xfffffe130e42c000`, inside the gate's zone-map window.
+**Fix (v3.2):** `krw_register_bulk_read_trusted_range()` — caller-validated
+base, explicit, 0x400-capped; read-result-derived candidates (the F27/F30
+corruption class) are still refused.
+
+### Instrument-death #3 — F40 (v3.2, 22:31) — structural
+With the walk clean (park slot 9, `occupied_mask=0x1ff`) and polls free
+(17ms), the thread died between receipt N (22:31:28.336, index 218 PASS)
+and the next poll — ~230s of arm budget unspent, no fallback-walk, no
+timeout line, process alive. The gap contains exactly the receipt channel's
+allocations on the chain's corrupted heap. **Any in-chain KRW poll loop
+inherits this hazard; a silent death between receipts is its signature.**
+The compressed window survives only as static receipts (F34/F36) or a
+post-bypass primitive with the poll off-chain.
+
+### Positive receipts preserved
+- Demo's pre-init userspace-plan fix works: "pre-init userspace-only probe
+  plan — executing now" — the plan runs before the exploit-target gate
+  (root cause of the earlier "reboot and try again": the target check
+  returned early and left the stalearm plan unconsumed).
+- Victim half end-to-end: CHAIN COMMITTED 24000 dispatches; HOLD 252s at
+  steady drain/s ≈1650, queue never empty; SIGKILL landed.
+- The stalearm marker format (`0xA5A50000 | dispatch&0xFFFF`) and the
+  claimer scan watch pattern match — the canary geometry is sound if the
+  instrument ever runs off-chain.
