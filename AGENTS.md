@@ -174,6 +174,17 @@ def dis(d, segs, va_lo, va_hi):
 To find a function entry from a known interior VA: walk backwards 4 bytes at
 a time until the word `0xD503237F` (`pacibsp`).
 
+### R5: Decode the RTK GPU firmware (`rtk.im4p` / `armfw_g18p.im4p`)
+
+**Not LZFSE.** Raw IM4P → `rkosftab` boot table → three uncompressed arm64
+Mach-O personalities (GL2 firmware) at file offsets `0x79` (`a000`),
+`0x11da99` (`b000`), `0x23b4b9` (`a010`). Per image: `__TEXT` va
+`0xfffffc0000000000` fileoff `+0x4000` size `0x50000`; `__DATA` va
+`+0x50000` fileoff `+0x54000`; full 168-symbol `LC_SYMTAB` at `+0x11c000`
+(16-byte entries `<IBBHQ`, strtab `+0x11ca80`). All strings are in `__TEXT`
+(file offset = VA − `0xfffffc0000000000` + `0x4000` relative to image base).
+See `research/rtk-gmmu-decode.md` for the analysis this enabled (F15).
+
 ## Hard-won gotchas (do not re-learn these)
 
 1. **`0x1050dc` / `0x10511c` (27.0.1 SPTM) are fatal panic formatters, NOT
