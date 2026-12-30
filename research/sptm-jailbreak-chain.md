@@ -132,21 +132,27 @@ iPhone Air.** Evidence from the range-fetched, LZFSE-decoded
 filetype 12; ASan-style `site.<Class>`/demangled-signature metadata retained;
 kext symbol export tries in `__LINKEDIT`):
 
-1. **The user client class is real and reachable from app sandboxes.**
-   `AGXDeviceUserClient`'s class-name string plus `site.AGXDeviceUserClient`
-   RTTI metadata are compiled into the AGXG18P kext (`__PRELINK_TEXT`
-   @ file `0x12810e`); critically, **`AGXDeviceUserClient` appears in the
-   compiled-in seatbelt (sandbox) profiles as an
-   `iokit-user-client-class`-allowed entry alongside
-   `IOSurfaceRootUserClient`, `H11CamInUserClient`,
-   `AppleJPEGDriverUserClient`, etc. — in ordinary app-tier profiles**
-   (e.g. the profile containing test-host bundles like
-   `com.appleinternal.fencelog`, `com.example.MultiTaskApp`). The class is
-   *designed* to be opened by app-context processes; that is what the
-   sandbox allow-list encodes. SlGJNF's "no live reachable surface"
-   negative result is thereby refuted for 27.0.1: the exclusion came from
-   analyzing the wrong function (rowanwang67's correction) and the
-   sandbox profile now confirms the positive direction independently.
+1. **The user client class is real and compiled in; its sandbox presence is
+   Apple-internal-only.** `AGXDeviceUserClient`'s class-name string plus
+   `site.AGXDeviceUserClient` RTTI metadata are compiled into the AGXG18P
+   kext (`__PRELINK_TEXT` @ file `0x12810e`).
+   *[CORRECTED 2026-12-30, fact-check R2: an earlier revision of this
+   item claimed `AGXDeviceUserClient` was "allow-listed in ordinary
+   app-tier profiles" (citing co-occurrence with test-host bundles like
+   `com.appleinternal.fencelog`, `com.example.MultiTaskApp`) — refuted.
+   Those are **Apple-internal** profiles (xctest host, obliterator/
+   restore, Apple-internal test apps, IMTransferAgent daemon); the
+   ordinary app-tier `container` profile contains **zero** UserClient
+   strings and instead entitlement-gates user-client opens via
+   `com.apple.security.iokit-user-client-class`; and the allow/deny
+   direction of the entries is not statically determinable from the blob
+   (`AppleKeyStoreUserClient` — which no app can open — shares the
+   identical encoding in the same sections). **Whether an unentitled app
+   can open `AGXDeviceUserClient` on this build is [OPEN].** See
+   `round3-factcheck-report.md` R2.]* SlGJNF's "no live reachable
+   surface" negative result is still refuted for 27.0.1 — but on the
+   item-2/3/4 evidence (the full selector surface + Gart teardown +
+   IOUAT plumbing being compiled in), not on the sandbox profiles.
 2. **The full selector surface is compiled in**: demangled-signature
    metadata for `IOGPUDeviceUserClient::s_new_command_queue`,
    `s_delete_command_queue`, `s_new_resource`, `s_submit_command_buffers`,
@@ -173,11 +179,16 @@ kext symbol export tries in `__LINKEDIT`):
    → user client teardown → `removeClientContextID` → SPTM ep11
    `REMOVE_CTX_ID`) is available as described in the chain.
 
-Userland→SPTM reachability on T8150/27.0.1: **verified static, no longer
-disputed.** What remains unverified is only the *runtime* question of which
-selectors the AGX stack live-exposes on this exact build (selector tables
-are data, not signatures) and per-profile entitlement nuance — resolvable
-only on-device.
+Userland→SPTM surface on T8150/27.0.1: **verified compiled-in** (selectors,
+Gart teardown, IOUAT export symbols, ioctl plumbing, taskDied).
+*[CORRECTED 2026-12-30, fact-check R2: the earlier "reachability settled /
+no longer disputed" framing rested in part on the sandbox-profile claim,
+which is refuted as worded — the class appears only in Apple-internal
+profiles and the `container` profile entitlement-gates UC opens.]*
+Open questions, both on-device only: **whether an unentitled app can open
+`AGXDeviceUserClient` at all**, and which selectors the AGX stack
+live-exposes (the dispatcher's entitlement gate sits behind a chained
+fixup — statically unresolvable, fact-check R4).
 
 The userland→SPTM chain (all [F-V] in [`krw-callers.md`](krw-callers.md)):
 
@@ -312,9 +323,13 @@ Candidates, rewritten against that ground truth:
    is in place — SAPT revocation at the head of that retype comes too late
    for accesses already in flight, and any window between the ctx
    teardown's incomplete TLBI and the retype's SAPT sync passes both checks.
-   Requirements: (a) the ctx-teardown TLBI must actually miss (the
-   93.75%-trigger data says it does), (b) frames must be retype-able to a
-   victim the attacker can target. **Not a race against luck**: both sides
+   Requirements: (a) the ctx-teardown TLBI must actually miss
+    *[CORRECTED 2026-12-30, fact-check D3: an earlier revision said "the
+    93.75%-trigger data says it does" — transferred evidence; that figure
+    was measured against the **retype** path (A18 Pro), not ctx-teardown.
+    Whether the ctx-teardown TLBI misses is unmeasured — this requirement
+    stands as a hypothesis.]*, (b) frames must be retype-able to a
+    victim the attacker can target. **Not a race against luck**: both sides
    are attacker-driven (own-client teardown publishes the premature
    completed; the attacker's next operation supplies the follow-on), so the
    only variable is the inter-operation delay, which the attacker scans

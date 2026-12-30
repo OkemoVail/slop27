@@ -104,21 +104,29 @@ the entire Dekker block, disarmed). **The race window is open on iPhone Air
 as of the current signed release.** (Also verified: the fix's spin timeout
 is 200,000 ticks exactly — refuting a public 15,680 mis-decode.)
 
-## 6. Userland→SPTM reachability settled (a public dispute resolved)
+## 6. Userland→SPTM surface established (presence verified; app-openability open)
 
 From the range-fetched, decoded 27.0.1 `kernelcache.release.d23`:
 
-- **`AGXDeviceUserClient` is allow-listed in compiled-in app-tier sandbox
-  profiles** (`iokit-user-client-class` entries beside
-  `IOSurfaceRootUserClient`) — the class is designed to be opened by app
-  processes. This refutes the public "no reachable surface" claim at the
-  strongest static level short of a device run.
-- The full teardown chain is compiled in: the queue/resource selector surface,
-  `AGXSecureGart::unmapFromThisGart`, and `IOUnifiedAddressTranslator`
-  ("IOUAT") with `removeClientContextID`/`prepareFWUnmap`/`taskDied` export
-  symbols plus the `UAT_PPL_IOCTL_*` plumbing to SPTM ep0–ep13.
+- **The full teardown chain is compiled in**: the queue/resource selector
+  surface, `AGXSecureGart::unmapFromThisGart`, and
+  `IOUnifiedAddressTranslator` ("IOUAT") with
+  `removeClientContextID`/`prepareFWUnmap`/`taskDied` export symbols plus
+  the `UAT_PPL_IOCTL_*` plumbing to SPTM ep0–ep13 — this refutes the
+  public "no reachable surface" claim on presence grounds.
 - `IOUnifiedAddressTranslator::taskDied` gives a fork-and-kill kernel-side
   teardown trigger.
+- **`AGXDeviceUserClient` is sandbox-visible by name in six compiled-in
+  seatbelt profiles — all Apple-internal** (xctest host, obliterator,
+  internal test apps, IMTransferAgent). It is **absent from the ordinary
+  app-tier `container` profile**, which instead entitlement-gates
+  user-client opens (`com.apple.security.iokit-user-client-class`). The
+  allow/deny direction of the entries is not statically determinable, so
+  **whether an unentitled app can open the class is [OPEN]** — an
+  on-device question. *[CORRECTED 2026-12-30, fact-check R2: an earlier
+  revision of this section claimed the class was "allow-listed in
+  app-tier profiles … designed to be opened by app processes" — that was
+  an overreach; see `research/round3-factcheck-report.md`.]*
 
 ## 7. Public-record corrections
 
@@ -132,8 +140,9 @@ From the range-fetched, decoded 27.0.1 `kernelcache.release.d23`:
 ---
 
 **The one-line state of the research**: a verified SPTM synchronization flaw
-whose SPTM side is deterministic, whose trigger is reachable from an app
-sandbox, and whose exploitability hinges on one never-run device experiment
+whose SPTM side is deterministic, whose trigger surface is fully compiled in
+(app-sandbox openability [OPEN]), and whose exploitability hinges on one
+never-run device experiment
 (one clean stale GPU access on T8150 with the ctx-teardown trigger). Not a
 bypass, not a PoC — the strongest candidate chain in the public record, with
 every hypothetical link labeled as such. See

@@ -75,8 +75,11 @@ context was actually active), entered only when per-CPU **+0x81** flag is set:
 0x…c7cb4  dmb sy                     ; ← the +24 'dmb sy' barrier site
 0x…c7cd4  ldrb w13, [x9, #0x11]     ; peer-flag
 0x…c7cdc  ldr w13, [x9, #0x14]     ; turn counter
-…       (Dekker turn arbitration; timeout 0x30d40 = 200,000 ticks via
-         cntvctss_el0/cntfrq — umulh magic 0xd1b71b71_758e2197 for /8 scaling)
+…       (Dekker turn arbitration; timeout 0x30d40 = 200,000 ns via
+         cntvctss_el0/cntfrq — umulh magic 0xd1b71b71_758e2197 implements
+         /5000 scaling; spin deadline = cntvct + cntfrq/5000. The unit is
+         nanoseconds per the panic string, not ticks. *[CORRECTED
+         2026-12-30, fact-check D1: earlier note said "ticks" and "/8".]*)
 0x…c7d3c  dmb sy                     ; exit barrier
 0x…c7d40  ldrb w10, [x9, #0x648]   ; TLBI-verify enable (gmmu-tlbi-verification)
 …       (reads [cfg +0x88] register, shifted by [cfg +0x90] bit; panics if
@@ -211,9 +214,17 @@ Verified in 27.0.1:
   reads the global pair (`ldrh w15, [x15, #0x102]` @ `0x…b8ac8`), compares
   the request low byte vs. the completed high byte (`cmp w16, w15, lsr #8` @
   `0x…b8ad8`), and **gates a CAS rewrite of the TTBAT descriptor halfword
-  (`[x0,#6]` → `0x4000|sid<<8`, CAS @ `0x…b8b44`) on the match**: match →
-  descriptor marked observed/released; mismatch → `0xffffff00` ("wait")
-  state. **The prematurely-published completed counter therefore feeds a
+  (`[x0,#6]`, CAS @ `0x…b8b44`) on the match**: match → descriptor
+  re-armed as observed/released with value
+  `0x4000|count<<8|completed-low-byte` (keeps per-page count and SID
+  fields); mismatch → `0xffff8000|request<<8` ("wait") state.
+  *[CORRECTED 2026-12-30, fact-check C1: earlier revision gave
+  `0x4000|sid<<8` / `0xffffff00` — wrong values; the counter-match gate
+  is the load-bearing part and is unchanged.]* Consumers of the
+  rewritten halfword include the io-filter range checker
+  (`0x…dfc8c`/`0x…dfdec`), the window walker (`0x…e80b4`), the gate at
+  `0x…ecaa4`, and retype's invariant check (`0x…f9acc`) — the rewrite
+  feeds real PA-window logic (C1's safety-relevance answer). **The prematurely-published completed counter therefore feeds a
   real safety decision — the reuse/rewrite of a TTBAT descriptor slot —
   not merely telemetry.** Retype's own mismatch response, by contrast,
   is telemetry-only (fact-check E9: the violation counters `+0x17f0/+0x17f8`
