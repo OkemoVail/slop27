@@ -341,3 +341,53 @@ Full receipts in
 [`silentio-dma-gadget-2026-12-30.md`](silentio-dma-gadget-2026-12-30.md).
 Remaining: exact vtable slot (configure-path decode, static), Q3 reset
 channel, Q4 KRW inventory, Q5 endgame spec.
+
+## 12. Cursed-race reprioritization — the working bypass is the 27.2b3-patched UAT/GMMU TLBI race (2026-12-30, night)
+
+**Event.** The newer correction supersedes §11's silentIO-first queue:
+the working bypass appears to be the **SPTM bug Apple patched in
+27.2b3** — the cursed UAT/GMMU TLBI race in `sptm_uat_remove_ctx_id` /
+the retype TLBI path — not SmartIO. silentIO stays INTEGRATION-ranked
+lower; its receipts (F42/F43/F44) remain valid and stand as the
+fallback vector.
+
+**Reprioritized queue:**
+
+1. **SAPT re-audit for the cursed race** — what the F-series SAPT kill
+   does not block (write-side variant / double-mapping / endpoint
+   shape).
+2. **Cursed-bypass reconstruction** from the b1→b3 patchdiff
+   (`research/sptm-b1-b3-diff.md`), cross-checked against SlGJNF's fix
+   characterization and our binary-verification corpus
+   (`research/sptm-binary-verification.md`).
+3. **SmartIO lower priority** unless a cursed-race dependency needs
+   the reset-channel receipts (Q3/F44).
+
+**Item 1 CLOSED (2026-12-30 night, F45).** SAPT re-audit receipted
+statically in [`sapt-reaudit-2026-12-30.md`](sapt-reaudit-2026-12-30.md):
+
+- SAPT is keyed by **PA only** (2-bit perms, 16KB granularity, CAS
+  per-slot, no context/SID dimension) — any same-PA double-mapping
+  across ctx churn is invisible to SAPT as such.
+- **Ep-path SAPT blindness is binary-confirmed** (F7/F29c upgraded):
+  `sptm_uat_remove_ctx_id` and `sptm_uat_set_ctx_id` call zero `sapt_*`
+  functions in 27.0.1 **and** 27.2.1 — the blindness survives the fix.
+- The SAPT revoker runs on the root-table refcount-release path, not
+  ctx-slot churn; `revoke_sapt_multipage` is endpoint-dispatch-only
+  and its three violation guards are **telemetry-soft** (log+bump+
+  return, no panic — E9-class).
+- No per-mapping SAPT refcount exists on map/unmap — the FTE+6 pair
+  and FTE+8/+0xc refcounts are the only guards.
+- `perform_gmmu_tlbi_if_needed` pre-exists in 27.0.1; the b3 fix adds
+  the Dekker handshake around it, arms it in five functions (ep11
+  `remove_ctx_id` included), and adds **zero SAPT mutation to the ep
+  cycle** — Apple's own patch is a receipt that the bug was TLBI
+  ordering, not missing SAPT revocation.
+- On d23ap the fix is DT-disarmed through 27.3.1 → the cursed race
+  stays live on our exact device on current builds.
+
+**Item 2 next:** the reconstruction write-up from the b1→b3 diff + our
+corpus, cross-checked against SlGJNF and the a446-b3 rerun JSON —
+sufficient static material is now in hand to write the mechanism
+reconstruction (race window, fix semantics, DT-disarm, premature-
+completion core per binary-verification §2/§3/§4–5/§6.1).
