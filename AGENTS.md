@@ -174,6 +174,31 @@ def dis(d, segs, va_lo, va_hi):
 To find a function entry from a known interior VA: walk backwards 4 bytes at
 a time until the word `0xD503237F` (`pacibsp`).
 
+### R4a: Name a kernel PPL call's SPTM endpoint (the x16 trick)
+
+Kernel-side PPL-call wrappers embed the SPTM mailbox endpoint number in
+`x16`: `mov x16, #N; movk x16, #7, lsl #32` right between the
+enter (`0x…aba8018`) / exit (`0x…aba8084`) pair. To identify any kernel
+PPL call site's SPTM endpoint, disassemble the wrapper and read the
+constant. Known map (27.0.1): ep1 = `sptm_uat_destroy_state` (wrapper
+`0x…b47d530`), ep6/ep7 = prepare_fw_unmap begin/continue (`0x…b47d670`/
+`0x…b47d6b0`), ep11 = `sptm_uat_remove_ctx_id` (`0x…b47d7b0`). The real
+kernel-side PPL ioctl dispatcher is `pmap_iommu_ioctl` @
+`0xfffffe000adc8d88` (magic-checked wrapper objects, selectors BEE0–BEE5);
+the trampoline at `0x…ada3cec` is a thin shim into it.
+
+### R4b: Raw adrp scanning (when capstone derails)
+
+For exhaustive reference scans do NOT use capstone over large regions
+(skipdata derails); decode `adrp` words directly: bit31=1,
+bits[28:24]=0b10000, immlo=bits[30:29], immhi=bits[23:5], sign-extend 21
+bits, page = (pc & ~0xFFF) + (imm << 12). Compare pages with FULL 64-bit
+values (a 40-bit mask silently truncates Apple's 0xfffffe…/0xfffffff0…
+addresses and yields false zeros). Then decode the following word as
+`add` (0x91000000 mask 0xFF000000) or `ldr` (0xF9400000) for the exact
+target. Example scripts from the 2026-12-30 session:
+`/tmp/opencode/sptm_raw_adrp3.py`, `/tmp/opencode/kc_raw_sel_scan.py`.
+
 ### R5: Decode the RTK GPU firmware (`rtk.im4p` / `armfw_g18p.im4p`)
 
 **Not LZFSE.** Raw IM4P → `rkosftab` boot table → three uncompressed arm64

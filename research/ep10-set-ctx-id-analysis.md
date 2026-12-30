@@ -170,15 +170,49 @@ All addresses unslid kernelcache VAs.
 > `deathpath-arm.txt`, then self-SIGKILLed with an in-flight command buffer
 > and no Metal teardown. **No panic, no reboot, no new panic log** — the
 > death path absorbed the live context cleanly. The assert's *static* shape
-> is unchanged (the `context_id == 0xFFFF` check is real in the binary),
-> but some kernel-side path the static analysis missed releases or defers
-> the ctx before `destroy_state` runs (candidates: `commitUnmaps`-driven
-> ep11 call from `taskDied`'s queue drain, a driver-level close/teardown
-> callback racing task death, or the assert serving a different state
-> family). **The "proves the ordering is load-bearing" corollary is dead**;
+> is unchanged (the `context_id == 0xFFFF` check is real in the binary).
+> **The "proves the ordering is load-bearing" corollary is dead**;
 > the F11 realloc window statement survives on its own static evidence.
 > The device experiment is now part of the ep11/ep10 on-device evidence
 > ledger — the first on-device probe of this protocol to date.
+>
+> **[RESOLVED 2026-12-30, kernel-side trace (same session)]**: The mystery
+> of *why* dp30-2 passed is now traced end-to-end. The real kernel-side PPL
+> ioctl dispatcher is `pmap_iommu_ioctl` @ `0xfffffe000adc8d88` (not the
+> thin trampoline at `0x…ada3cec` — that is a 4-instruction PPL shim that
+> funnels into it). It magic-checks wrapper objects (`0x1_0004_BEE5…`),
+> and dispatches **six** selectors, BEE0–BEE5 (BEE4/BEE5 were previously
+> unknown to this doc; BEE0=SET_CTX, BEE1=REMOVE_CTX, BEE2=FREE_ALL_PAGE_
+> TABLES, BEE3=TOTAL_PT_MEM-style getter, BEE4/BEE5 = fw-unmap begin/
+> continue pair per handler shape). Key structural discovery: **each
+> kernel-side PPL-call wrapper embeds the SPTM mailbox endpoint number in
+> `x16`** (`mov x16, #N; movk x16, #7, lsl #32`), so any call site's SPTM
+> endpoint is readable from one constant. Cross-validated: the BEE1
+> wrapper `0x…b47d7b0` carries `x16 = 0xB` = ep11 REMOVE_CTX_ID ✓; wrapper
+> `0x…b47d530` carries `x16 = 1` = **ep1 DESTROY_STATE**; wrappers
+> `0x…b47d670/0x…b47d6b0` carry ep6/ep7 = PREPARE_FW_UNMAP_BEGIN/CONTINUE
+> (matches the SPTM endpoint-name ordering exactly). **The BEE2
+> (task-death) handler @ `0x…adc9174` calls ep1 `sptm_uat_destroy_state`
+> via `0x…b47d530` on the dying task's PPL state object** — so destroy_state
+> *did* run in dp30-2 and its assert **passed**, meaning the dying app's
+> state object carried `context_id == 0xFFFF`: **no CTXID was ever set on
+> the app's own state object**. `commitUnmaps` @ `0x…b424554` is a pure
+> unmap-queue drain (full disassembly: unmap-list CAS locking, PPL unmap
+> batches, no ctx ioctl anywhere), ruling out the queue-drain candidate.
+> Combined with the kernel strings `UAT SHARED_MODE_TTBR1` /
+> `uat_shared_mode_global_data` / "Unable to allocate the *firmware* IOUAT
+> object" (a driver-owned shared object, distinct from per-client state
+> objects), the picture is: **TTBAT CTXID is set on driver-owned
+> (firmware/shared-mode) IOUAT state objects, not per-app state objects.**
+> dp30-2's app died with a *live Metal context* but its own PPL state
+> never carried a ctx, so the assert was vacuously satisfied. Implication
+> for the chain: **app-level Metal queue churn does NOT drive ep10/ep11
+> cycles** — the realloc-race trigger must come from the driver-owned
+> firmware/shared object lifecycle (e.g. AGX fw context teardown at the
+> driver level: `gpushare-churn`-style MTLCommandQueue create/destroy
+> churns the *driver's* fw context, not the app's), which is consistent
+> with the F15 result (no software self-heal) and with p426's
+> `canary_hits=0` under app-level pressure.
 
 `sptm_uat_destroy_state` @ `0xfffffff0270bae54` (SPTM image, entry via
 the `sptm_uat_destroy_state` string assert-refs at `0x…bb118`/`0x…bb180`)
