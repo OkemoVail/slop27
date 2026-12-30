@@ -254,3 +254,62 @@ The device stayed idle; five static seats ran against the on-disk corpus. Full n
 - Flagged for rebuttal: frame-release path membership rests on the E5 decode (function-table call, no direct bl edge); ep8/ep9 PTE-clear instruction receipt incomplete (translation death leans on F23/F24 device receipts). Note: `static-retype-edge-fte6-2026-12-30.md`.
 
 *Static wave complete: 6 of 6 seats closed (one redispatch after the §10.7 incident). All statically-decidable questions for the top two candidates are now receipted. Device program resumes with the consolidated work order.*
+
+---
+
+## 11. silentIO public confirmation — campaign reprioritized (2026-12-30, late evening)
+
+**Event.** 0xjohnny publicly confirmed a REAL, WORKING SPTM bypass tonight
+(jailbroke his device with Terminus + it on 27.0.1; tested A16 & A18, A19
+"maybe"). The technique is the **silentIO/SmartIO DMA vector** — the exact
+vector our own Dec-29 qualification
+(`research/SPTM-SMARTIO-T8150-QUALIFICATION.md`) target-qualified on this
+device's firmware bytes. This is no longer our speculative candidate; it is
+publicly confirmed working on firmware bytes that are SHA-256-identical on
+our device (`9c9ec540…a85a3a801`, byte-verified tonight against our local
+extract).
+
+**Register discipline.** silentIO work is tagged **INTEGRATION (public
+technique)**, not ORIGINAL RESEARCH. Our Dec-29 qualification predates the
+public confirmation and independently established the same vector; both
+records stand.
+
+**What the public confirmation does NOT give us.** Johnny's implementation
+is private. Upstream AzozzALFiras/iOS-Research HEAD (476c91a) contains only
+the analysis, no exploit code; public Terminus (7a53f14) has no SmartIO code
+(the dma hits are unrelated — verified by whole-tree grep tonight). We must
+build the integration ourselves from the technique description + our
+qualification.
+
+**New priority queue (supersedes §10.6 ranking; everything else drops below):**
+
+1. **SmartIO staging-address discovery** (qualification piece (b), now the
+   campaign's #1 unknown). Static: map the RTBuddy/AppleSmartIO2 load path in
+   the kernelcache — how the firmware image gets from the kernel-side
+   staging copy into coprocessor-private memory, where the staging buffer
+   lives, and the kernel symbol/offset chain that locates it at runtime.
+   `_rtk_patchbay` (`__DATA`, file 0x45000, 0x211 bytes) is the natural
+   injection target if the loader applies it at bring-up.
+2. **DMA-write gadget RE** (piece (c)): inside the SmartIO firmware, find the
+   DMA engine's descriptor-building code (the `_getDARTMapping` consumers);
+   determine what instruction/data patch turns an existing DMA op into
+   "write attacker bytes to attacker physical address". RE the actual DMA
+   controller registers/doorbell from the AppleSmartIODMAController kext.
+3. **Reset channel**: how to hot-reset SmartIO without panicking —
+   RTBuddy re-bootstrap, or corrupt-the-patchbay-and-wait.
+4. **KRW inventory check**: confirm exactly what write primitives our
+   chain has live (p437 showed KRW STAT ready=1; verify exact/max writes).
+5. **Endgame spec**: self-referencing PTE / direct protected-page patch for
+   stable SPTM R/W, then the standard post-SPTM steps. Document exact
+   frame-table targets on T8150.
+
+**Ranking after reprioritization: silentIO #1 (publicly confirmed, same
+firmware bytes), ctx-pool/ep10 family #2 (our strongest original seam,
+F36 receipts), F37 resume-seam #3 (F41 corrections land the whole family
+onto the single K1/loader-baked-slot question).**
+
+**Interlocks with F41.** The F41 late-wave receipts are directly reusable
+for silentIO: both are RTKit loader-baked-slot questions (F41's
+`__rtk_uppl_client_dispatch` table / resume-entry stub vs silentIO's
+patchbay/staging copy). The analysis skillset — kernelcache-side loader
+census, image-writability bounds, runtime slot reads — transfers wholesale.

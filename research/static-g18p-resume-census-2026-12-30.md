@@ -20,6 +20,18 @@ magic flags (`0xcafe4b0b` / `0xbaadf1ac`) are **settable by kernel-invoked
 the trust moved from translation registers to execution state + driver-
 controlled trigger, exactly the "new trust relationship" the brief predicted.
 
+**[CORRECTED 2026-12-30 late-wave — the "kernel-supplied via case 1" premise
+is REFUTED at the instruction level; see §8.** The slots `0x90718`/`0x90720`
+are written by exactly one function in all three personalities:
+`__arm_arch_hibernate_uat` itself (`0x1278`/`0x1284`), storing its own
+arguments. Case 1 is a descriptor/permission encoder and never touches the
+slots. The slots therefore hold **whatever addresses the firmware's own
+hibernate caller passed** — statically the image-internal templates
+(`[0x904f8]` → `__hb_context`, `[0x90708]` → `0x90500`) — so the seam's
+writability question collapses into the same **K1 image-writability**
+question as the `__rtk_patch_*` stubs, not into a µPPL-arg question. The
+unvalidated execution-state restore itself is unchanged and stands.]
+
 ---
 
 ## 1. The resume/wake inventory (what the symbol table gives)
@@ -135,6 +147,20 @@ entries relative to 0x41d70). Relevant cases:
   addresses (helper 0x446d4 → 0x4166c; sub-dispatch on the second byte of
   the first arg, 0x8/0x10/0x20/0x40/0x80-size classes). **Kernel-supplied
   addresses land in 0x90718/0x90720 and are trusted on every wake.**
+  **[CORRECTED 2026-12-30 late-wave: REFUTED — see §8. Case 1 never writes
+  0x90718/0x90720. The `0x4166c` "slot setter" is a descriptor/permission
+  encoder (builds a table-descriptor value with bits 55+ / 48+ attributes and
+  low-word `0x401`; the entire `0x4166c..0x4183c` block contains zero
+  stores); case 1 merely returns `(descriptor, status)` to the caller.]**
+- **case 4** (0x41f0c) **[NEW — decoded late-wave, see §8]**: generic
+  vtable invoker. `x9 = [__rtk_uppl_client_dispatch]` (0x58000), sign-bit
+  check on both selector and table pointer, `x8 = [x9 + idx*8]`, null-check,
+  then `ldp x0..x3` (4 kernel-supplied args from the request block) and
+  `blraaz x8`. **The table pointer is statically null and never written
+  in-image — an AP-loader-baked runtime call table, the same class as the
+  `__rtk_patch_*` stubs.** If the loader populates it, case 4 is an
+  arbitrary-call primitive with 4 kernel-chosen args into whatever function
+  the table holds.
 - **case 9** (0x41f94): `_arm_resume_flag[cpu] = 0xcafe4b0b` — **arms the
   resume path** (next ASC reset restores from the context buffer).
 - **case 10** (0x41d9c): `_arm_resume_flag[cpu] = 0xbaadf1ac` — arms the
@@ -214,12 +240,13 @@ b000/a010 (different window layout). Same trust structure everywhere.
    seam via the trusted unvalidated source = `_arm_hb_context_addr[cpu]` →
    kernel-addressable hibernation context (execution-state restore incl.
    PAC keys and return PC) + kernel-callable trigger (µPPL cases 9/10) with
-   no re-entrancy guard.** If the context buffer is kernel-writable (expected
-   — it's the µPPL shared/comm region; `__rtk_patch_uat_ppl_shared_base`
-   maps exactly this class), the chain is: corrupt saved x30/PAC keys → arm
-   case-9 → force ASC reset → µPPL-resident code exec on wake — the same
-   landing zone Rocket reached (AGX µPPL), one step shorter than Rocket
-   (no forged-page-table stage needed for the first stage).
+   no re-entrancy guard.** **[CORRECTED 2026-12-30 late-wave: the "kernel-
+   addressable" premise is now bounded, not settled — the slot values come
+   from the firmware's own hibernate call (image-internal template pointers
+   statically), so the seam's open question is identical to K1 (image
+   writability), not a separate µPPL-arg question. The chain shape survives
+   with K1 as its gate: corrupt the context buffer / saved x30 / PAC keys →
+   arm case-9 → force ASC reset → µPPL-resident code exec on wake.]**
 4. **Driver-supplied wake constants, kernel-writable?** Two classes:
    (a) `__rtk_patch_*` image constants — baked at load by the AP loader into
    the firmware image; runtime kernel-writability **[OPEN]** (candidate seam:
@@ -230,6 +257,12 @@ b000/a010 (different window layout). Same trust structure everywhere.
    no validation, trusted on wake. YES kernel-writable** (they *are* kernel
    writes; the question reduces to whether our KRW reaches the µPPL call
    path's argument memory in the driver, which is ordinary kernel memory).
+   **[CORRECTED 2026-12-30 late-wave: (b)'s "context-buffer address (case 1)"
+   clause is refuted — case 1 does not write the slots. The magic (cases 9/10)
+   clause stands. The context-buffer address is a class-(a)-shaped question
+   (set by the firmware's hibernate call, statically pointing at the image's
+   own `__DATA` template region), so the whole verdict compresses to:
+   everything rides on K1 + driver arg-reach for cases 9/10.]**
 
 **Open items this census could not settle statically** (honest ledger):
 - physical placement/protection of the hibernation-context buffer (µPPL
@@ -245,3 +278,90 @@ consumes") with a second concrete target (the hb context buffer), and gives
 A5's mailbox-doorbell decode a direct payoff (cases 9/10 are presumably
 doorbell-reachable). It does not touch the ctx-pool family (A2/A4) except to
 confirm no wake-path context-ID re-validation exists.
+
+---
+
+## 8. Late-wave corrections (2026-12-30, post-priority-change) — instruction-level
+
+Method: full-`__TEXT` adrp-aware census with register-name normalization
+(`fp`/`lr` vs `x29`/`x30` — an earlier sweep bug hid every x29-based access)
+and indexed per-CPU slot modeling (`[x29, x28, lsl #3]` = `0x90718 + cpu*8`),
+run over all three personalities. Scripts: `/tmp/opencode/f37_census_v8.py`
+(definitive; supersedes the earlier sweeps), `f37_callers.py`, `f37_case4.py`,
+`f37_trampoline.py`. Every claim below is a direct disassembly receipt.
+
+**8.1 — The slot writers (refutes the census's own case-1 claim).** The only
+writes to `_arm_hb_context_addr`/`_arm_fp_context_addr` (`0x90718`/`0x90720`)
+anywhere in the image, in all three personalities, are
+`__arm_arch_hibernate_uat`'s own prologue:
+
+```
+0x1278: str x0, [x29=0x90718, x28=cpu, lsl #3]   # _arm_hb_context_addr[cpu] = arg0
+0x1284: str x1, [x29=0x90720, x28=cpu, lsl #3]   # _arm_fp_context_addr[cpu] = arg1
+```
+
+The slots hold the **hibernate function's own arguments**. Its sole in-image
+caller is `__rtk_arch_exception+0x930` (`0x2cb70`), which passes
+`x0 = [0x904f8]` (statically the tagged pointer `0x420000000090390` →
+`__hb_context` at `0x90390`) and `x1 = [0x90708]` (statically `0x90500`,
+firmware `__DATA`). **Statically, the context buffers ARE the image's own
+template region.** No kernel-supplied address ever enters the slots through
+any in-image path; case 1 (`0x41d7c`) is refuted as the setter (see 8.2).
+
+**8.2 — Case 1 is a descriptor encoder, not a slot setter.** Full decode of
+the chain `0x41d7c → 0x446d4 → 0x4166c` (both jump tables, 4+14 entries,
+every sub-handler body): the entire block builds a table-descriptor /
+permission value from selector bits (bits [15:8] size class, bits [5:0]
+sub-index; constructs with `orr x9,x9,x2,lsl #55`, `movk #0x20/#0x60, lsl
+#48`, low word `0x401`) and returns it in `x0`. **Zero stores to the
+`0x90000` cluster anywhere in the block.** The census's "validate-then-set
+the per-CPU context/fp buffer addresses" reading is wrong; the correct
+description is "encode descriptor, return (descriptor, status)."
+
+**8.3 — Case 4: the loader-baked call table (new seam, same class as
+K1).** `0x41f0c`: `x9 = [__rtk_uppl_client_dispatch]` (the 0x58000 data
+pointer), sign-bit check on table ptr and selector, `x8 = [x9 + idx*8]`,
+null-check, 4 args from the request block, `blraaz x8`. **The table pointer
+is statically null and is never written anywhere in the image** — it is
+populated by the AP-side loader at bring-up, exactly the `__rtk_patch_*`
+pattern. If the loader fills it with the firmware's own service functions
+(likely), case 4 is a kernel-selectable call into any of them with 4
+kernel-chosen arguments — a confused-deputy surface whose reach depends on
+what the loader puts in the table ([OPEN] — AP-side, kernelcache/loader
+census needed). Its validation is only a sign-bit check (`tbnz #0x3f`) on
+selector and table pointer, no range/identity check.
+
+**8.4 — Resume dispatch is also loader-baked.** The dispatch at `0x530`
+does `adrp x0, 0x49000; add x0, x0, #0x3d8; bl 0x98c` (the BE-load helper
+reading patch stub `0x493d8`), null-checks, then `br x2` — **jumps to a
+loader-baked absolute address**. The stub is zero in-image. So both the
+resume entry and the case-4 call table share the loader-baked-slot pattern
+with `__rtk_patch__page_table_base`: one K1-class writability question
+covers all three.
+
+**8.5 — Trampoline x0/x1 are slide deltas, not context addresses.** The
+dispatch (`0x55c–0x564`) computes `sub x0, x23, x13` / `mov x1, x25` and
+passes them to the resume entry; resume uses them as
+`slot_addr = 0x90718 + x1 − x0` — a relocation-slide correction for the
+image's VA remap on wake, not context-buffer pointers. The census §2
+"x0/x1 = hb/fp context addrs" reading is corrected.
+
+**8.6 — Corrected census verdict (what survives).** The unvalidated
+execution-state restore (five PAC key pairs, return PC, SP, SPSR, GPRs,
+FP state — restored raw from `[0x90718..0x90720]`-pointed buffers with
+null-checks only) stands unchanged and is the live Rocket-shaped seam. The
+trigger (cases 9/10, kernel-callable) stands. What changed is the
+**writability gate**: the context buffers are, statically, the image's own
+`__DATA` template region (`0x90390`/`0x90500`), so corrupting them is a
+K1-class image-write question, and the resume entry itself is
+loader-baked (`br` to a stub value). The seam's whole remaining question is
+therefore: **can our KRW write the firmware image pages (or the baked slots)
+at runtime?** — the same F3/K1 carveout question already open for
+`__rtk_patch_*`. One on-device KRW receipt (read the slots, read
+`[0x58000]`, read stub `0x493d8`'s value at runtime) would settle the reach
+of this entire family at once.
+
+**8.7 — Priority note (2026-12-30 late-wave).** F37 drops to **#3** in the
+campaign ranking behind the publicly-confirmed silentIO/SmartIO vector
+(see meeting notes §11). The corrections in this section were committed
+before the reprioritization; no further F37 expansion is planned.
