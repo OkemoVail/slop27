@@ -208,7 +208,41 @@ ASC channel.
    request ring KRW-reachable post-boot (feeds Q4's inventory and Q3's
    staging-lifetime question).
 
-### 6.4 Receipt index (Q2b)
+### 6.5 TX-hunt receipts (partial — where the next pass starts)
+
+The request machinery is now mapped one level up. **Fn `0x3b90`** is the
+request pump: pops the next request from the `+0x8d0[i]` ring (indices
+`+0x8cc`/`+0x8c8`, cap `#0x1e`) into the `+0xc00` current slot
+(`0x3bb8`), also parks it in an 8-deep history ring at `+0xc08`
+(`0x3bd0–0x3be8`), cache-invalidates the request's first two pages
+(`0x3bf4–0x3c1c`, sizes from `[req+0x3c]`), zeroes the request's
+accumulators (`req->+0x14`, `req->+0x18` — `0x3c58`/`0x3c68`), and
+re-sums the 12-byte sub-entry `+8` fields into `req->+0x18`
+(`0x3c44–0x3c64`). So the request object is a *header with 12-byte
+sub-descriptors* — and fn `0x2bd8`'s `req->addr` (`[req+0x0]`, read at
+`0x3ce4`) is the header's address field. **Fn `0x4054`** is the dump/log
+side of the same ring (request-count arithmetic at `0x4088–0x40b4`).
+
+What was *not* found: any copy loop with `[desc+0x10]`-derived
+destination (ASC→AP data movement). The 12-byte sub-entries' `+8` field
+(likely a per-sub-entry length, summed into `req->+0x18`) and the
+`{u64 addr, u32 len}` reading of fn `0x2bd8`'s inbox entries are the two
+competing sub-descriptor layouts — the next decode pass should disambigute
+at `0x2c3c` (`umaddl x20, w8, w24, x27` — entry stride 12 from the
+`+0xc4c` index) and follow the *style/opcode* dispatch in fn `0x2eb0`
+(`[req+2]`: opcodes 1–8 receipted at `0x2ec4–0x2f2c`) to see whether any
+opcode drives an outbound data path. If none does, DMASHIM is RX-only in
+this image and Q2's write side moves to a different shim or stays with
+the F42 firmware-patch endgame.
+
+| Receipt (Q2c) | Source |
+|---|---|
+| Request pump fn `0x3b90`: pop `+0x8d0[i]` → `+0xc00`, 8-deep history at `+0xc08`, counters `+0x8cc`/`+0x8c8`, cap `#0x1e` | `0x3b98–0x3be8` decode |
+| Request = header + 12-byte sub-entries; `req->+0x3c` count, `req->+0x14`/`+0x18` accumulators (zeroed then re-summed) | `0x3c2c–0x3c68` decode |
+| Op dispatch on `[req+2]`, opcodes 1–8 receipted, handlers at `0x3af0`/`0x3050`/`0x30e0`/`0x4594`/`0x3194` | fn `0x2eb0` head decode |
+| No ASC→AP copy loop found in the `+0xc00` site census | `0x36b4`–`0x412c` dumps (all are pump/dispatch/log, not data movement) |
+
+### 6.6 Receipt index (Q2b)
 
 | Receipt | Source |
 |---|---|
