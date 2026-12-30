@@ -135,6 +135,11 @@ disassembly (F10's t8110dart table 3).
   instrument death adjudicated (chain raced the arming → panic;
   chain-skip fix); GMMU survival reopens at the retype-site geometry
   (p439 candidate)
+- F51 — SmartIO Q4 static inventory closed: no instance global (the
+  locator is necessarily a runtime KRW walk), ISP = AppleASCWrapV6,
+  cross-kext binds all PAC'd (static symbol resolution impossible);
+  device queue = 4 items, single session, behind p439; chain-skip
+  marker removal required first
 
 ## Discipline reminders
 
