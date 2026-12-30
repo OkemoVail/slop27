@@ -342,7 +342,66 @@ descriptor pairs:
 **Open**: which of the 9 live slots belong to the driver's fw/shared
 contexts vs. per-app clients (F17 predicts all 9 are driver/system-owned
 at idle — no app holds a ctx), and what slot-8's residue actually is.
-Both are directly answerable by the p429 snapshot-diff experiment.
+~~Both are directly answerable by the p429 snapshot-diff experiment.~~
+→ **Answered 2026-12-30 (§7c, F21/F22)**: the residue is ep11's masked
+clear preserving root bits [1:31]; and app-level Metal *does* occupy a
+slot (refuting the F17 prediction).
+
+## 7c. The ctx lifecycle bracket (p429/p430, 2026-12-30) `[VERIFIED]`
+
+p429 (ttbatmap → 20k-iter deposit → ttbatmap) and p430 (SIGKILL the
+app, relaunch, ttbatmap) bracket a complete app-ctx lifecycle on slot 8:
+
+| run | time | slot 8 d0 | state |
+|---|---|---|---|
+| p429 pre | 15:11:40.854 | `0x0` | empty (fresh boot) |
+| p429 post | 15:12:41.2 | `0x00080100e7e54001` | **valid — SET by the deposit op's own Metal ctx** (bracket: SET landed between 15:11:40.854 and 15:11:40.894, ~40ms, at device-ctx creation) |
+| p430 (post-SIGKILL) | 15:19:46.795 | `0x00000000e7e54000` | **freed — ep11 masked clear; root low bits preserved as residue** |
+
+Facts receipted:
+
+1. **App-level Metal drives ep10.** The deposit op's
+   `MTLCreateSystemDefaultDevice` context SET slot 8 (exact ep10 §3
+   encoding; root `0x0100e7e54000` in the same ~1.1TB PA range as
+   system slots). **Refutes F17's interpretation in its strong form**
+   ("app-level Metal churn never drives ep10/ep11 cycles") — the
+   correct statement is narrower: *queue* churn is not the ep11
+   trigger; device/ctx teardown is.
+2. **97,667 MTLCommandQueue create/destroy cycles did not free the
+   slot** — MTLCommandQueue lifetime ≠ ctx lifetime.
+3. **ep11's clear is a masked write** (`0x00000000FFFFFFFE`, root bits
+   [1:31] preserved — see the 27.0.1 disasm: `mov w10,#-2` → `dup
+   v1.2d,x10` → `and` on both descriptors). The p430 residue is the
+   arithmetic-exact result. p428's slot-8 anomaly
+   (`0x0226c000`/`0x36870000`) is the same signature from a pre-boot
+   ctx. **The earlier "plain `str` pair" reading of the clear
+   (master doc F1 window, §6a above) is corrected: the stores are
+   plain, but the value is masked, not zero.**
+4. **dp30-2 fully resolved**: ep11's tail (`0x…b7c50–c54`) executes
+   `mov w8,#0xffff; strh w8,[state,#0x18]` — **ep11 itself resets
+   `state->context_id = 0xFFFF`** before returning. At task death the
+   AGX close path ran ep11 first (p430 residue proves ep11 ran on the
+   dying app's ctx), then the BEE2 handler's ep1 `destroy_state` saw
+   `context_id == 0xFFFF` and its assert passed vacuously. **The F17
+   claim "the app's state never carried a CTXID" is refuted — the app
+   carried ctx 8; ep11 ran first and reset the field.** The F17
+   *mechanism* trace (BEE2→ep1, commitUnmaps purity, x16 endpoint
+   naming) stands unchanged.
+
+**Race-relevant consequences**:
+
+- The ep10→ep11→ep10 realloc cycle the chain needs **is real and
+  app-reachable**: an app ctx occupies slot 8 at device creation and
+  frees it at death. The chain's Stage 2 trigger can be exactly "create
+  a Metal device, let it die" — no driver-internal lifecycle needed.
+- A freed slot's residue fingerprints the prior ctx's root (low 32
+  bits) — post-race forensics can confirm ep11 ran and which root was
+  displaced, from residue alone.
+- The 64-slot table is mostly idle (8–10 occupied at any time): slot
+  reuse is *not* forced by pressure — the racing allocator will hand
+  the freed slot to the next device creation, which an app can drive
+  directly.
+
 
 ## 7a. On-device experiment record (2026-12-30) `[VERIFIED receipts]`
 
