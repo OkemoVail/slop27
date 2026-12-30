@@ -313,3 +313,17 @@ for silentIO: both are RTKit loader-baked-slot questions (F41's
 `__rtk_uppl_client_dispatch` table / resume-entry stub vs silentIO's
 patchbay/staging copy). The analysis skillset — kernelcache-side loader
 census, image-writability bounds, runtime slot reads — transfers wholesale.
+
+**Q1 CLOSED (2026-12-30 late-evening, F42).** Staging-address discovery is
+done statically: staging buffer = `RTBuddyFirmware +0x88` (kernel-mapped
+IOKit buffer), patchbay recipe at staged image VA `0x44000` (`0x211` bytes),
+applied AP-side by `writeBackPatchBay` pre-`copyToTarget` with
+location-only bounds checks and no content validation. Full geometry + the
+delivery-mechanism verdict (corrupt staged patchbay → loader bakes our
+patch → ASC boots modified firmware) in
+[`silentio-staging-geometry-2026-12-30.md`](silentio-staging-geometry-2026-12-30.md).
+Queue now: **Q2** (DMA-write gadget RE in `SmartIO.dec` — the patchbay is
+its delivery mechanism), **Q3** (reset channel: `reconfig-firmware`/
+`reboot-firmware` receipted at string level), **Q4** (KRW inventory check),
+**Q5** (endgame spec). Device-gated opens: staging-buffer lifetime;
+re-load staging window.
