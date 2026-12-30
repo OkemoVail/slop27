@@ -208,7 +208,7 @@ ASC channel.
    request ring KRW-reachable post-boot (feeds Q4's inventory and Q3's
    staging-lifetime question).
 
-### 6.5 TX-hunt receipts (partial — where the next pass starts)
+### 6.5 TX-hunt receipts (partial — where the next pass starts) — CLOSED same session
 
 The request machinery is now mapped one level up. **Fn `0x3b90`** is the
 request pump: pops the next request from the `+0x8d0[i]` ring (indices
@@ -241,6 +241,24 @@ the F42 firmware-patch endgame.
 | Request = header + 12-byte sub-entries; `req->+0x3c` count, `req->+0x14`/`+0x18` accumulators (zeroed then re-summed) | `0x3c2c–0x3c68` decode |
 | Op dispatch on `[req+2]`, opcodes 1–8 receipted, handlers at `0x3af0`/`0x3050`/`0x30e0`/`0x4594`/`0x3194` | fn `0x2eb0` head decode |
 | No ASC→AP copy loop found in the `+0xc00` site census | `0x36b4`–`0x412c` dumps (all are pump/dispatch/log, not data movement) |
+
+**Q2c close (same session).** The opcode handlers decode as a control
+state machine, not data paths: ops 2/3 (`0x3af0`) are reply/error steps
+(`bl 0x4594` with code `0x65`, status transitions on `[shim+0xb4]`, log
+strings via `0x19aec`); op 7 (`0x30e0`) is a configure-state transition
+tree on `[shim+0xb4]` (states 1→4, 2→`0x38a0`, 3→reply). Combined with
+the §6.2 direction receipt (the only data-movement loop in the image
+streams **from** the mmu-mapped PA **into** the ASC channel FIFO), the
+verdict is: **this shim is a data *ingress* path in this image — no
+TX/write data-movement exists in the SmartIO request path.** The
+arbitrary-PA **read** (F49) is the receipted primitive; the write side
+of the original Q2 goal is **not reachable through this seam** and
+reverts to (a) a different coprocessor's DMA shim or (b) the F42
+patchbay firmware-patch endgame (firmware-behavior modification —
+e.g., patching the ingress copy loop's source or the FIFO drain target
+remains the in-image option). Q2 status: **closed for the read
+primitive; write side re-scoped to F42 delivery or out-of-image
+targets.**
 
 ### 6.6 Receipt index (Q2b)
 

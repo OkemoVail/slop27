@@ -68,9 +68,13 @@ queue items are now closed statically:
   `_RTK_mmu_map` maps that raw AP-supplied value into the ASC page
   tables; consumer confirmed inbound (AP buffer → ASC channel FIFO).
   **Corrupting the request's address field from a KRW position =
-  arbitrary-PA read, no firmware patches needed.** The TX/write-side
-  producer is [OPEN-static] — if it exists, the same seam is an
-  arbitrary-PA *write* (the original Q2 goal, zero firmware contact).
+  arbitrary-PA read, no firmware patches needed.** (Q2c close, same
+  session) the TX/write side is settled negative for this shim: the
+  opcode handlers are a control state machine, the request pump
+  (`0x3b90`) is header lifecycle only — **ingress-only in this image;
+  no ASC→AP data movement exists in the SmartIO request path.** The
+  write side reverts to a different coprocessor's DMA shim or the F42
+  patchbay endgame (patch the ingress copy loop in-image).
   F42 patchbay delivery stays relevant only for firmware-behavior
   modification; Q4's inventory gains the request-ring-reachability item.
 

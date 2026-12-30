@@ -359,11 +359,16 @@ pointer arithmetic on the AP-posted request address, zero DART, zero
 validation, mapped raw via `_RTK_mmu_map` into the ASC page tables. RX
 direction confirmed inbound (AP buffer → ASC channel FIFO). **The seam
 is the REQUEST RING, not the firmware: corrupting `req->addr` from a KRW
-position = arbitrary-PA read, no firmware patches needed.** The
-TX/write-side producer is [OPEN-static]. F42 patchbay delivery stays
-relevant only for firmware-behavior modification. See
+position = arbitrary-PA read, no firmware patches needed.** (Q2c close,
+same session) The TX/write side is settled negative for this shim: the
+opcode handlers are a control state machine and the request pump is
+header lifecycle only — **no ASC→AP data movement exists in the
+SmartIO request path; ingress-only in this image.** Arbitrary-PA read
+is the receipted primitive; the write side reverts to a different
+coprocessor's DMA shim or the F42 patchbay endgame (patch the ingress
+copy loop in-image). See
 [`silentio-q2-correction-2026-12-30.md`](silentio-q2-correction-2026-12-30.md)
-§6 (F49 addendum).]**
+§6 (F49/Q2c addenda).]**
 
 ## 12. Cursed-race reprioritization — the working bypass is the 27.2b3-patched UAT/GMMU TLBI race (2026-12-30, night)
 
