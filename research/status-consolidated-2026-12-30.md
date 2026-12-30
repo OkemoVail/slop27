@@ -56,6 +56,24 @@ queue items are now closed statically:
   find is SL4TER (@S14T3R), 0xjohnny confirmed+integrated; technique
   identity remains our §12 inference.
 
+- **F48/F49 — silentIO Q2 corrected twice, final state: the real seam
+  is the AP-posted request ring, not the firmware**
+  ([`silentio-q2-correction-2026-12-30.md`](silentio-q2-correction-2026-12-30.md)).
+  F48: the F43 "addr64" field `+0x28` is **CompTime** (the firmware's own
+  dump fn `0x20f8` labels it; the `0x1be8` "callback" is the
+  `_RTK_DEV_TIMEBASE` clock getter, 20+ idiom sites) — the
+  `mov x0,<addr>; ret` gadget is refuted. F49: the reopened Data-PA
+  producer question is decoded — fn `0x2bd8`/`0x3cd0`: **`desc->DataPA =
+  req->addr + consumed`, zero DART, zero validation**, then
+  `_RTK_mmu_map` maps that raw AP-supplied value into the ASC page
+  tables; consumer confirmed inbound (AP buffer → ASC channel FIFO).
+  **Corrupting the request's address field from a KRW position =
+  arbitrary-PA read, no firmware patches needed.** The TX/write-side
+  producer is [OPEN-static] — if it exists, the same seam is an
+  arbitrary-PA *write* (the original Q2 goal, zero firmware contact).
+  F42 patchbay delivery stays relevant only for firmware-behavior
+  modification; Q4's inventory gains the request-ring-reachability item.
+
 ## What is receipted vs. open
 
 **Receipted (static, our decode):** everything in F45/F46 above, plus
@@ -103,6 +121,10 @@ disassembly (F10's t8110dart table 3).
   attribution annotation, p438 device spec (this commit)
 - Terminus `5a96046` — p438 v2 harness (stalearm/stalescan
   adjudication, BUILD SUCCEEDED)
+- F48/F49 — silentIO Q2 double correction: CompTime refutation, then
+  the Data-PA producer decode (`req->addr + consumed`, zero
+  validation) — the seam moves to the AP request ring; arbitrary-PA
+  read receipted statically, TX side open
 
 ## Discipline reminders
 

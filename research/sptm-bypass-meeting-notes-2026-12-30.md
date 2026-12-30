@@ -350,12 +350,20 @@ Full receipts in
 [`silentio-dma-gadget-2026-12-30.md`](silentio-dma-gadget-2026-12-30.md).
 Remaining: exact vtable slot (configure-path decode, static), Q3 reset
 channel, Q4 KRW inventory, Q5 endgame spec.
-**[CORRECTED 2026-12-30 night (F48): Q2 REOPENED — the addr64 reading is
-refuted. `+0x28` is CompTime (timestamp), `0x1be8` is the timebase clock
-getter, `0x3370–0x3388` is Owner stats. The gadget target moves to the
-Data-PA (`+0x18`) fill path / `_getDARTMapping` producer. See
+**[CORRECTED 2026-12-30 night (F48/F49): Q2 re-scoped twice — final state
+below. (F48) The F43 addr64 reading is refuted: `+0x28` is CompTime
+(timestamp), `0x1be8` is the timebase clock getter, `0x3370–0x3388` is
+Owner stats. (F49) The reopened Data-PA producer question is now
+DECODED: `desc->DataPA = req->addr + consumed` (fn `0x3cd0`) — plain
+pointer arithmetic on the AP-posted request address, zero DART, zero
+validation, mapped raw via `_RTK_mmu_map` into the ASC page tables. RX
+direction confirmed inbound (AP buffer → ASC channel FIFO). **The seam
+is the REQUEST RING, not the firmware: corrupting `req->addr` from a KRW
+position = arbitrary-PA read, no firmware patches needed.** The
+TX/write-side producer is [OPEN-static]. F42 patchbay delivery stays
+relevant only for firmware-behavior modification. See
 [`silentio-q2-correction-2026-12-30.md`](silentio-q2-correction-2026-12-30.md)
-(F48).]**
+§6 (F49 addendum).]**
 
 ## 12. Cursed-race reprioritization — the working bypass is the 27.2b3-patched UAT/GMMU TLBI race (2026-12-30, night)
 

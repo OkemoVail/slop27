@@ -138,14 +138,83 @@ seam stands; only the gadget's target instruction moves.
 - F43's Q2 doc is annotated in place with a `[CORRECTED 2026-12-30]`
   pointer to this doc; the meeting-notes queue row is updated.
 
-## Receipt index
+## 6. Q2b resolution — the Data-PA producer is decoded: it is `req->addr + consumed`, zero validation (RX direction)
+
+**F49 addendum (2026-12-30 night, same session).** The [OPEN-static]
+producer question from §4 is closed for the RX path — and the answer
+moves the trust boundary out of the firmware entirely.
+
+### 6.1 The producer chain (receipts)
+
+The descriptor is built in **fn `0x2bd8`** (RX producer; request source
+pinned at entry: `x20 = [dma->+0xc00] + (idx+6)*12`, inbox index at
+`+0xc4c`, 12-byte request entries `{u64 addr, u32 len}` — the same RTK
+mailbox geometry as the AP→ASC message rings decoded in F37):
+
+```
+0x2c5c  bl   0x3cd0              ; compute desc fields from the request
+0x2cb0  str  x23, [x26, #0x18]   ; desc->DataPA  = outPA
+0x2cd0  str  x21, [x26, #0x10]   ; desc->DataVA  = (bfxil low 12 bits of PA)
+0x2cc0  bl   _RTK_mmu_map        ; map pa_page -> va_page, npages
+```
+
+**Fn `0x3cd0` — the field computer — is not a translation:**
+
+```
+0x3ce4  ldr  x8, [x1]           ; x8  = req->addr       (AP-posted)
+0x3cec  ldr  w9, [x0, #0xc50]   ; w9  = dma->consumed   (bytes so far)
+0x3cf4  ldr  w10, [x1, #8]      ; w10 = req->len
+0x3d00  add  x24, x8, x9        ; PA = req->addr + consumed
+0x3d08  str  x24, [x2]          ; *outPA = PA
+0x3d04  sub  w23, w10, w9        ; remaining = req->len - consumed
+        ... page-boundary clamp (0x1433c = page-size getter), min() ...
+0x3d48  str  w8, [x19]          ; *outStatus = 0x41b / 0x2009 / 0x201b
+```
+
+No DART lookup, no range check, no validation of any kind: **`desc->DataPA
+= req->addr + consumed_offset`, and `_RTK_mmu_map` writes that raw value
+into the ASC's page tables as a physical address** (`0x2c9c`: `lsr x0,
+x23, #0xc` → PA page; `x1` = VA page; `x2` = page count).
+
+### 6.2 The consumer confirms the direction (receipts)
+
+Fn `0x1a00` (the FIFO stream consumer, §2) copies **from** `DataVA +
+Offset` (`0x1a98`: `x23 = [desc+0x10] + [desc+0x20]` — the mapped
+attacker-chosen PA) **to** the ASC-local channel FIFO (`0x1adc`: `x8 =
+[shim+0x18]->+0x8 + [shim+0x24]`). The byte-copy loop `0x1aec–0x1ba4`
+streams `min(avail, remaining)` bytes per iteration. Inbound: AP buffer →
+ASC channel.
+
+### 6.3 Consequences for the Q2 gadget
+
+1. **The F43 `mov x0,<addr>; ret` gadget is now doubly dead** — not just
+   misnamed (F48: the callback is a clock getter), but unnecessary: the
+   address the DMA path consumes was never firmware-computed. It is
+   AP-supplied by construction.
+2. **The real seam is the request ring, not the firmware.** A KRW-positioned
+   attacker corrupting `req->addr` (or the `+0xc50` consumed counter) gets
+   the ASC to map an **arbitrary physical address** into its MMU and stream
+   that memory's contents into the SIO channel — an **arbitrary-PA read
+   primitive with zero firmware patches**, deliverable whenever the channel
+   is active. This is strictly simpler than the patchbay-delivery endgame
+   (F42), which stays relevant only for firmware-*behavior* modification.
+3. **The write direction (TX producer) is [OPEN-static].** The RX producer
+   is decoded; whether DMASHIM has an outbound path (ASC→AP desc fill, or
+   the SIO-side AXI master consuming `desc->DataPA` from shared memory for
+   hardware writes) is one more decode pass. If a TX equivalent exists,
+   the same zero-validation request seam is an arbitrary-PA **write** —
+   the original Q2 goal, reached without touching the firmware at all.
+4. Device-gated dependency unchanged: the channel must be live and the
+   request ring KRW-reachable post-boot (feeds Q4's inventory and Q3's
+   staging-lifetime question).
+
+### 6.4 Receipt index (Q2b)
 
 | Receipt | Source |
 |---|---|
-| Descriptor layout +0x0..+0x28 (Owner/Style/DataVA/DataPA/Offset/Length/CompTime) | dump fn `0x20f8` decode, strings `0x1a9c0–0x1aa2e` |
-| `+0x28` printed as `CompTime: 0x%016llx` | `0x21e8` `ldr x8,[x8,#0x28]` + str `0x1aa06` |
-| `0x1be8` dispatch object = `_RTK_DEV_TIMEBASE` global `0x1c450` | symtab; `0x1a5c` adrp+add; 20+ idiom sites |
-| Timebase vtables `0x1c000`/`0x1c010`, slots `+0x18` = `0x1918`/`0x2090` | install `0x67c4`; `0x2090` refs `Shim %s(%d) Timeout!` |
-| `0x44f0` (`ret`-at-entry) is a different class family's default slot | vtables `0x1c250`/`0x1c2f8`/`0x1c400` |
-| `0x3370–0x3388` = Owner stats (`+0x14` += Length, `+0x28` = CompTime) | fn `0x2eb0` decode |
-| `0x3364` passes (DataVA, Length) to `0x143d8` | call-shape receipt |
+| Producer fn `0x2bd8`; request = inbox `[dma+0xc00]`, idx `+0xc4c`, 12B entries | `0x2c18–0x2c3c` decode |
+| `0x3cd0`: `*outPA = req->addr + [dma+0xc50]`, page-boundary clamp only, status `0x41b/0x2009/0x201b` | full fn decode |
+| `_RTK_mmu_map(pa_page, va_page, npages)` consumes PA raw | `0x2c9c–0x2cc0` decode; symtab `0x14758` |
+| Consumer copies DataVA+Offset → ASC FIFO (inbound) | `0x1a88–0x1adc` decode |
+| TX/write-side producer absent from the `str [x*,#0x18]` co-field census | 44-site scan, co-field filter |
+
