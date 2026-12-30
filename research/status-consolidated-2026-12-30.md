@@ -87,19 +87,20 @@ ctxid reuse with lowest-first claim scan, ep10 torn pair through
 
 **Open — the chain's remaining unknowns, ranked:**
 
-1. **Two on-device unknowns** (the only blockers left for the ctx-pool
-   candidate): GMMU translation survival across the ep11 TLBI on T8150
-   silicon, and the true realloc interval. The mid-chain instrument is
-   dead (F38–F40); the fresh design is **p438**
-   ([`p438-reconstructed-race-device-spec.md`](p438-reconstructed-race-device-spec.md))
-   — userspace-only (no KRW/ANE in the timed path, killing F38/F40 by
-   construction), victim = stalearm's receipted marker queue
-   (`last_dispatch` heartbeat), claimer = fresh Terminus launch running
-   stalescan v2 with dispatch-number adjudication against `lastdone`
-   (`C-VERDICT post_death_dispatches=`). Spec'd with the five gates
-   checked in advance and kill criteria recorded; harness committed to
-   Terminus (`5a96046`, BUILD SUCCEEDED) — ready for the next device
-   session.
+1. **One on-device unknown remains** (the other just closed — F50,
+   [`p438-run-log.md`](p438-run-log.md)): p438 round 1 receipted a
+   **clean H1 negative at the task-death geometry** — the GPU firmware
+   aborts the abandoned queue at task death; no GMMU-originated access
+   survives the ep11-at-death TLBI on T8150. The GMMU-survival question
+   therefore **reopens at the retype-site geometry** (F46 §6: raced TLBI
+   inside `sptm_retype` with a live ctx, the queue alive by
+   construction) — that's a new spec (p439 candidate). The realloc
+   interval is receipted as "> 140 s scan window or zeroing boundary"
+   at the task-death shape (zero residue hits at any dispatch value).
+   Round-0 note: the first attempt died by a harness wiring gap
+   (userspace-only plan did not suppress the chain on plain launch;
+   chain raced the arming and panicked — fixed with the receipted
+   `chain-skip` marker, driver-side, no app rebuild).
 2. **Reachability/trigger placement**: which in-kernel path drives the
    vulnerable ep11/retype interleaving with attacker-controlled timing
    (AGX user-client excluded per SlGJNF's negative result).
@@ -129,6 +130,11 @@ disassembly (F10's t8110dart table 3).
   the Data-PA producer decode (`req->addr + consumed`, zero
   validation) — the seam moves to the AP request ring; arbitrary-PA
   read receipted statically, TX side open
+- F50 + p438 round 0/1 — task-death-drain closed on-device (H1 clean
+  negative, five gates live; queue aborted at death); round-0
+  instrument death adjudicated (chain raced the arming → panic;
+  chain-skip fix); GMMU survival reopens at the retype-site geometry
+  (p439 candidate)
 
 ## Discipline reminders
 
