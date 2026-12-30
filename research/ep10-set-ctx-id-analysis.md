@@ -424,7 +424,66 @@ the driver-owned fw/shared IOUAT object lifecycle directly rather
 than app-level queue churn. (p428's live TTBAT read — §7b — now provides
 the observability channel those triggers were missing.)
 
-## 8. Provenance
+## 7d. The in-flight stale-translation attempt (p431, 2026-12-30) `[VERIFIED negative]`
+
+The decisive live experiment F21/F22 set up: does a dead ctx's queued GPU
+work keep writing through its GMMU translations after ep11 frees the slot
+and the pages recycle to a new ctx?
+
+**Design.** Two new Terminus probe ops (userspace-only, run pre-chain):
+
+- `stalearm` (victim): Metal ctx + 64MB of shared buffers (4096 pages),
+  liveness-proven GPU write, then a **self-sustaining marker queue** —
+  every dispatch writes `0xA5A50000 | (page & 0xFFFF)` to one page then
+  burns ~5ms in an atomic-RMW spin *on that page* (translation stays hot);
+  the HOLD heartbeat measures the real drain rate (~1700 dispatches/s)
+  and tops the queue up to ~20s of pending work, so the SIGKILL always
+  lands mid-queue.
+- `stalescan` (claimer): fresh Metal ctx (ep10 claims the freed slot per
+  F21), then 3 rounds × 192MB of `0x33`-filled buffers — sweeping the
+  victim's just-freed physical pages — scanned 177×/round for the
+  victim's markers, plus a GPU-write control to prove the claimer's own
+  ctx is live.
+
+**Engineering receipts worth keeping** (three calibration defects, all
+fixed and receipted on-device):
+
+1. A 60s queue of tiny dispatches is **17.6M encoders** — CPU encode is
+   ~30µs/dispatch vs 3.4µs GPU execute. The first design wedged CPU-side
+   and never committed.
+2. The first spin kernel's plain stores were **dead-store-eliminated by
+   the shader compiler** (CAL receipted 4M spins in 0.31ms — impossible;
+   the real atomic spin measures 342–372ms for the same count).
+3. Cold-GPU calibration underestimates the drain rate ~8–10× (clocks ramp
+   once the chain starts). The self-sustaining queue makes the timing
+   clock-proof — pending work is *measured*, not estimated.
+
+**Run.** Victim armed 16:56:35 (12,032 dispatches committed, ~10.3k
+pending at all times), **SIGKILL at 16:57:55 mid-queue**, claimer
+launched 16:58:04 — 9s post-death, device created and 192MB allocated
+within seconds of that.
+
+**RESULT: `total_hits=0` over 576MB × 3 rounds; claimer control LIVE.**
+`verdict=no-stale-write-observed`.
+
+**Reading.** In the ep11-death → free → recycle → ep10-claim window, the
+dead ctx's ~10.3k pending GPU marker writes did NOT land on any recycled
+page. Two candidate explanations, not yet distinguished:
+
+- The GPU firmware **aborts a dead ctx's pending work** at ctx teardown
+  (the queue is dropped, never executed) — consistent with the driver's
+  taskDied → removeClientContextID path racing the firmware's queue
+  abort; or
+- The ep11 teardown path invalidates the ctx's GMMU translations
+  thoroughly enough that no window survived the 9s claim latency.
+
+**Scope limit.** This grades the **in-flight-write variant only**. It
+does NOT establish that the GMMU drops translations for pages still
+mapped in a *live* ctx — the realloc-window variant (free+realloc a
+buffer within one process, no death, the original F4 premature-completed
+window) remains untested and is now the live-critical-path item.
+
+
 
 - Fresh corpus this session (2026-12-30): 27.0.1 sptm/dt/kernelcache/rtk
   fetched from `91255a6b-…` IPSW, 27.3.1 sptm/dt from `c9d8b080-…` IPSW;
