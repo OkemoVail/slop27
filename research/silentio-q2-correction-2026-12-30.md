@@ -1,0 +1,151 @@
+# silentIO Q2 correction — the `+0x28` field is CompTime, not addr64; the F43 gadget target was misidentified
+
+**F48 · INTEGRATION (public technique, our decode) · 2026-12-30 night**
+Corpus: `/tmp/opencode/smartio/SmartIO.dec` (27,168 insns, 154 syms, plain
+arm64). Scripts (this session): `/tmp/opencode/sio_q2_final.py`,
+`sio_q2_vtbl2.py`, `sio_q2_close.py`, `sio_q2_x20.py`, `sio_q2_x8.py`,
+`sio_q2_tb.py`, `sio_q2_writers.py`, `sio_q2_fnfull.py`, `sio_q2_slot.py`,
+`sio_q2_str.py`, `sio_q2_consumer.py`, `sio_q2_dump.py`, `sio_q2_axi.py`.
+
+**Verdict up front: F43's Q2 gadget mechanism is refuted at the field
+level.** The `mov x0,<addr>; ret` return-value-redirect reading does not
+hold: the callback it targets is a timebase getter, its return value lands
+in a timestamp field, and the F43-cited "channel register block" is
+owner-statistics bookkeeping. The Q2 seam (patchbay delivery, 0 PAC, SPTM
+dispatch blindness) remains valid and target-qualified — but the gadget
+target reverts to the **Data-PA fill path** (`+0x18`), i.e. the
+`_getDARTMapping` seam F43 §4.1 originally named. Q2 is **reopened** with
+a narrower, better-receipted question.
+
+---
+
+## 1. The ring-descriptor layout, pinned by the firmware's own dump function
+
+The Shim debug-dump function (`0x20f8`) prints a ring descriptor field by
+field; each `ldr … [x8, #imm]` immediately before the format string
+resolves the layout without interpretation:
+
+| Offset | Dump label | Evidence |
+|---|---|---|
+| `+0x0` | **Owner** (`Owner: 0x%08llx`, str `0x1aa1c`) | `ldr x8, [x8]` @ `0x2204` (desc = `[x19+0x210]`) |
+| `+0x8` | Style (`Style: %d`, str `0x1a9c0`) | `ldr w8, [x8, #8]` @ `0x2178` |
+| `+0x10` | **Data VA** (`Data VA: 0x%08llx`, str `0x1a9cc`) | `ldr x8, [x8, #0x10]` @ `0x2194` |
+| `+0x18` | **Data PA** (`Data PA: 0x%016llx`, str `0x1a9e0`) | `ldr x8, [x8, #0x18]` @ `0x21b0` |
+| `+0x20` | Offset (`Offset: 0x%08x`, str `0x1aa2e`) | `ldr w8, [x8, #0x20]` @ `0x2220` |
+| `+0x24` | **Length** (`Length: 0x%08x`, str `0x1a9f5`) | `ldr w8, [x8, #0x24]` @ `0x21cc` |
+| `+0x28` | **CompTime** (`CompTime: 0x%016llx`, str `0x1aa06`) | `ldr x8, [x8, #0x28]` @ `0x21e8` |
+
+The string block (`0x1a880–0x1aa2e`) is the Shim subsystem's own
+(`Fifo size request not valid`, `Configuring Shim %s(%d)…`, `Shim %s(%d)
+Timeout!` at `0x1a965` — the string the `0x1c010`-vtable slot fn `0x2090`
+references), so the labels are the firmware's own field names.
+
+**`+0x28` is CompTime — a completion timestamp — not an address.**
+
+## 2. The `0x1be8` "notify callback" is the `_RTK_DEV_TIMEBASE` getter
+
+The F43 §4.1 chain — "addr64 is the return value of the stream consumer's
+notify callback (`[ring_obj]→vtable+0x18` at `0x1be8`, stored at
+`0x1bf8`)" — decodes differently in full context (fn `0x1a00`, the FIFO
+stream consumer: byte-copy loop `0x1aec–0x1ba4`, ring indices at
+`desc+0x20`):
+
+```
+0x1a54  adrp x8, #0x1c000
+0x1a5c  add  x8, x8, #0x450      ; &global @ 0x1c450
+0x1a74  ldr  x20, [x8]           ; x20 = [0x1c450] — the RTK timebase device
+...
+0x1bd8  ldr  x9, [x20]           ; vtable
+0x1bdc  mov  x0, x20             ; this = timebase object
+0x1be8  ldr  x8, [x9, #0x18]     ; timebase method slot
+0x1bec  blr  x8                  ; call it
+0x1bf0  ldr  x8, [x19, #0x208]   ; the just-completed ring descriptor
+0x1bf8  str  x0, [x8, #0x28]     ; desc->CompTime = timestamp
+```
+
+`0x1c450` is `_RTK_DEV_TIMEBASE` (symtab, type 0xf — a global device cell
+in the RTK device table alongside `_RTK_DEV_WRAPPER_INBOX/OUTBOX`,
+`_RTK_DEV_ASC`). The same `ldr obj,[0x1c450]; ldr vt,[obj]; ldr
+fn,[vt,#0x18]; blr` idiom appears at **20+ sites** (`0x1950`, `0x1d80`,
+`0x2368`, `0x3984`, `0x71f4`, `0x7234`, `0x7284`, `0x72d4`, `0x7320`,
+`0x73c8`, `0x7410`, `0x74f4`, …) — it is the firmware's standard
+"read the clock" call, and its return value is a time, stored wherever a
+timestamp is needed. At `0x1bf8` the where is `+0x28` = **CompTime**.
+
+The concrete vtables installed for this object family (`0x1c000`/`0x1c010`,
+install site `0x67c4` in the device-constructor fn) carry slot `+0x18` =
+`0x1918`/`0x2090`; `0x2090`'s string reference is `Shim %s(%d) Timeout!`
+— timeout/timing machinery, consistent with a timebase class. (The three
+vtables whose `+0x18` = `0x44f0` — `0x1c250`/`0x1c2f8`/`0x1c400` — are a
+**different** class family; `0x44f0` is `ret`-at-entry, a default-null
+slot, and none of them is the timebase object's vtable.)
+
+## 3. The F43-cited "channel register block `0x3370–0x3388`" is Owner-statistics bookkeeping
+
+Full decode of the region (fn `0x2eb0`, the descriptor-completion
+consumer; `x25` = ring descriptor):
+
+```
+0x3370  ldr  x8, [x25]           ; x8 = desc->Owner (object ptr, +0x0)
+0x3374  ldr  w9, [x25, #0x24]    ; w9 = desc->Length
+0x3378  ldr  w10, [x8, #0x14]    ; Owner->byte_count
+0x337c  add  w9, w10, w9
+0x3380  str  w9, [x8, #0x14]     ; Owner->byte_count += Length   (accumulate)
+0x3384  ldr  x9, [x25, #0x28]    ; desc->CompTime
+0x3388  str  x9, [x8, #0x28]     ; Owner->last_comp_time = CompTime
+```
+
+No MMIO programming occurs here — both stores target the Owner object's
+own fields (`+0x14` accumulated transfer count, `+0x28` last completion
+time; mirror fields of the descriptor's). The pre-`0x3370` path (`0x3364`)
+passes `(desc->DataVA, desc->Length)` to `0x143d8` — by its call shape a
+VA-range maintenance op (cache clean/invalidate), not address programming.
+
+## 4. What this does to the Q2 gadget
+
+**Refuted:** patch the `0x1be8` callback to `mov x0,<addr>; ret` → the
+only effect is a corrupted CompTime (a timestamp field, consumed by
+timeout logic and the debug dump). No address flows through it.
+
+**The address fields are `+0x10` (Data VA) and `+0x18` (Data PA).** The
+AXI master's address source is one of these — almost certainly **Data PA
+(`+0x18`)**, since a DMA engine consumes physical addresses, with Data VA
+(`+0x10`) feeding the AP-side cache-maintenance call. The gadget question
+therefore reverts to the seam F43 §4.1 originally named before the
+return-value detour: **the `_getDARTMapping` producer — whoever fills
+`desc->DataPA (+0x18)`** — which is exactly where a patched mapping lookup
+turns an existing DMA op into "write to attacker-chosen physical memory."
+
+**Q2 status: REOPENED, narrower.** Remaining static work: decode the
+descriptor-fill path (producer side — configure-op handlers around
+`0x3050+` and the `_getDARTMapping` consumer), confirm the AXI master
+consumes `+0x18`, and locate the exact instruction whose patch redirects
+the PA. The F42 delivery geometry (staged patchbay `0x44000`,
+`writeBackPatchBay` pre-`copyToTarget`, zero content validation) and the
+0-PAC/SPTM-blindness receipts are untouched by this correction — the
+seam stands; only the gadget's target instruction moves.
+
+## 5. Honest ledger
+
+- Layout receipts are the firmware's own dump-function decodes — string
+  labels cited, `ldr`-offset pairing shown — not inferred (§1).
+- The timebase identification is symtab-grounded (`_RTK_DEV_TIMEBASE`,
+  20+ idiom sites) and vtable-slot-consistent (§2).
+- `0x143d8` is identified by call shape only `(DataVA, Length)` —
+  not disassembled this session.
+- Which of `+0x10`/`+0x18` the AXI engine actually consumes is
+  [OPEN-static] pending the producer decode (§4).
+- F43's Q2 doc is annotated in place with a `[CORRECTED 2026-12-30]`
+  pointer to this doc; the meeting-notes queue row is updated.
+
+## Receipt index
+
+| Receipt | Source |
+|---|---|
+| Descriptor layout +0x0..+0x28 (Owner/Style/DataVA/DataPA/Offset/Length/CompTime) | dump fn `0x20f8` decode, strings `0x1a9c0–0x1aa2e` |
+| `+0x28` printed as `CompTime: 0x%016llx` | `0x21e8` `ldr x8,[x8,#0x28]` + str `0x1aa06` |
+| `0x1be8` dispatch object = `_RTK_DEV_TIMEBASE` global `0x1c450` | symtab; `0x1a5c` adrp+add; 20+ idiom sites |
+| Timebase vtables `0x1c000`/`0x1c010`, slots `+0x18` = `0x1918`/`0x2090` | install `0x67c4`; `0x2090` refs `Shim %s(%d) Timeout!` |
+| `0x44f0` (`ret`-at-entry) is a different class family's default slot | vtables `0x1c250`/`0x1c2f8`/`0x1c400` |
+| `0x3370–0x3388` = Owner stats (`+0x14` += Length, `+0x28` = CompTime) | fn `0x2eb0` decode |
+| `0x3364` passes (DataVA, Length) to `0x143d8` | call-shape receipt |

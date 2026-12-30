@@ -5,6 +5,22 @@
 Date: 2026-12-30, late-evening wave. Answers meeting-notes §11 queue item
 **#2** (DMA-write gadget RE). Tagged **INTEGRATION (public technique)**.
 
+> **[CORRECTED 2026-12-30 night (F48): the §4.1 addr64 producer chain and
+> the §6 gadget mechanism in this doc are REFUTED.** The descriptor field
+> this doc calls `addr64` at `+0x28` is **CompTime** — a completion
+> timestamp — per the firmware's own dump function (`0x20f8`: `CompTime:
+> 0x%016llx` printed from `[desc+0x28]`); the `0x1be8` "notify callback"
+> is the `_RTK_DEV_TIMEBASE` clock getter (global `0x1c450`, 20+ idiom
+> sites), whose return value is a timestamp; and the "channel register
+> block" `0x3370–0x3388` is Owner-object statistics bookkeeping
+> (`[Owner+0x14] += Length`, `[Owner+0x28] = CompTime`) — no MMIO
+> programming there. The `mov x0,<addr>; ret` return-value-redirect
+> gadget does not exist at this seam. Q2 is REOPENED with the narrower,
+> better-receipted question: the **Data-PA (`+0x18`) fill path** — the
+> `_getDARTMapping` producer this doc's §4.1 originally named. The F42
+> delivery geometry and 0-PAC/SPTM-blindness receipts stand. Full decode
+> and receipts: [`silentio-q2-correction-2026-12-30.md`](silentio-q2-correction-2026-12-30.md).]
+
 No device contact, no exploit code. Companion doc:
 [`silentio-staging-geometry-2026-12-30.md`](silentio-staging-geometry-2026-12-30.md)
 (Q1 — staging/patchbay delivery mechanism).

@@ -350,6 +350,12 @@ Full receipts in
 [`silentio-dma-gadget-2026-12-30.md`](silentio-dma-gadget-2026-12-30.md).
 Remaining: exact vtable slot (configure-path decode, static), Q3 reset
 channel, Q4 KRW inventory, Q5 endgame spec.
+**[CORRECTED 2026-12-30 night (F48): Q2 REOPENED — the addr64 reading is
+refuted. `+0x28` is CompTime (timestamp), `0x1be8` is the timebase clock
+getter, `0x3370–0x3388` is Owner stats. The gadget target moves to the
+Data-PA (`+0x18`) fill path / `_getDARTMapping` producer. See
+[`silentio-q2-correction-2026-12-30.md`](silentio-q2-correction-2026-12-30.md)
+(F48).]**
 
 ## 12. Cursed-race reprioritization — the working bypass is the 27.2b3-patched UAT/GMMU TLBI race (2026-12-30, night)
 
