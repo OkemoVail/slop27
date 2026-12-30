@@ -1,0 +1,81 @@
+# Campaign status — consolidated catch-up note
+
+**2026-12-30, night · one-read status after the cursed-race reprioritization**
+Companion to the register in
+[`sptm-master-findings-and-exploitation.md`](sptm-master-findings-and-exploitation.md)
+(F-rows) and
+[`sptm-bypass-meeting-notes-2026-12-30.md`](sptm-bypass-meeting-notes-2026-12-30.md)
+(§11–§12 queue history).
+
+---
+
+## Where the campaign stands
+
+The working bypass is the **cursed UAT/GMMU TLBI race** Apple patched in
+27.2b3 — reprioritized above silentIO/SmartIO (§12). Both cursed-race
+queue items are now closed statically:
+
+- **F45 — SAPT re-audit**
+  ([`sapt-reaudit-2026-12-30.md`](sapt-reaudit-2026-12-30.md)).
+  SAPT is PA-only keyed (2-bit perms, 16KB granularity, no ctx/SID
+  dimension); the ep paths (`set_ctx_id`/`remove_ctx_id`) call **zero**
+  `sapt_*` functions in 27.0.1 **and** 27.2.1 — the SAPT wall cannot
+  interpose on the ctx-pool cycle (F7/F29c binary-confirmed, survives
+  the fix); the revoke endpoint's violation guards are telemetry-soft;
+  no per-mapping SAPT refcount exists (the FTE pair is the only guard).
+
+- **F46 — the reconstruction**
+  ([`sptm-cursed-race-reconstruction-2026-12-30.md`](sptm-cursed-race-reconstruction-2026-12-30.md)).
+  The bug end to end: ep11's descriptor-clear → TLBI-by-ASID →
+  unconditional completed-counter bump (premature on every invocation);
+  the frame-release consumer that trusts it for slot reuse; the b3 Dekker
+  fix (ordering/exclusion/verification only — zero SAPT mutation added);
+  the DT disarm on d23ap through 27.3.1 (**the race stays live on our
+  exact device on current builds**); the second site in `sptm_retype`
+  (SAPT-before-TLBI — explains AzozzALFiras's 0/64); and the new
+  no-shared-lock receipt: ctx teardown and retype hold unrelated locks
+  (per-CPU state-guard + ttbat_lock vs per-FTE CAS), so the
+  SAPT-permissive interval is unserialized by construction
+  (binary-verification §8's last static question, closed).
+
+## What is receipted vs. open
+
+**Receipted (static, our decode):** everything in F45/F46 above, plus
+the F34/F36 ctx-pool pre-flight (no MMIO flush in RTK teardown, fresh
+ctxid reuse with lowest-first claim scan, ep10 torn pair through
+27.3.1, the confused-deputy ep10 seam).
+
+**Open — the chain's remaining unknowns, ranked:**
+
+1. **Two on-device unknowns** (the only blockers left for the ctx-pool
+   candidate): GMMU translation survival across the ep11 TLBI on T8150
+   silicon, and the true realloc interval. The mid-chain instrument is
+   dead (F38–F40); needs a fresh design — post-bypass primitive or an
+   off-chain poll.
+2. **Reachability/trigger placement**: which in-kernel path drives the
+   vulnerable ep11/retype interleaving with attacker-controlled timing
+   (AGX user-client excluded per SlGJNF's negative result).
+3. **F37 resume-seam family**: collapsed onto the single K1/loader-baked
+   slot writability question (F41); one on-device read would bound it.
+4. **SmartIO (INTEGRATION, fallback)**: Q1/Q2/Q3 closed (F42/F43/F44);
+   remaining are device-gated (staging lifetime, reset behavior) —
+   lower rank behind the cursed race.
+
+**Gated/parked:** presscarve v2 (positive control + retain-and-reclaim
+geometry required); W1c handoff probe; victim-range RE; DART dispatch
+disassembly (F10's t8110dart table 3).
+
+## Commit trail (this session)
+
+- `4f833ad` — F45 SAPT re-audit (27.0.1)
+- `97160e5` — F45 addendum: 27.2.1 cross-check (ep paths still
+  zero-SAPT; Dekker arms inside ep11)
+- `5e018e7` — meeting notes §12 (reprioritization + queue state)
+- `d85c2ae` — F46 reconstruction + no-shared-lock receipt
+
+## Discipline reminders
+
+- Cursed-race work is tagged **RECONSTRUCTION-FROM-PUBLIC-PATCH**;
+  silentIO work is tagged **INTEGRATION** (public technique).
+- No exploit code in `slop27`; receipt-driven only.
+- Newer corrections supersede older entries; status tags preserved.
