@@ -38,6 +38,24 @@ queue items are now closed statically:
   SAPT-permissive interval is unserialized by construction
   (binary-verification §8's last static question, closed).
 
+- **F47 — SlGJNF prior-art cross-check**
+  ([`slgjnf-crosscheck-2026-12-30.md`](slgjnf-crosscheck-2026-12-30.md)).
+  Their mechanism characterization matches our decode everywhere
+  checkable (and we settle two of their open questions: verification is
+  DT-disarmed in production on this device; the Dekker peer is the GMMU,
+  decode-level). Two corrections to their §4 table, both in our favor:
+  their "unchanged read-only accessor" (`0x…b8100`→`0x…c82a4`,
+  `0x37c→0x37c`) is actually **ep10 `sptm_uat_set_ctx_id`** — a
+  translation *mutator* Apple left unguarded — a `func_start(xrefs[0])`
+  walk-back misfire (the accessor string is referenced inside ep10's
+  install path). And they dropped two of the five guarded functions:
+  `sptm_uat_unmap_table` (`0x…cad88`) and the retype family
+  (`0x…10a90c`; their `0x…10a354` is mid-function). Correctly read,
+  their own table corroborates F36: **Apple guarded five mutators and
+  left ep10 — the sixth — alone.** Attribution receipted: the public
+  find is SL4TER (@S14T3R), 0xjohnny confirmed+integrated; technique
+  identity remains our §12 inference.
+
 ## What is receipted vs. open
 
 **Receipted (static, our decode):** everything in F45/F46 above, plus
@@ -50,8 +68,16 @@ ctxid reuse with lowest-first claim scan, ep10 torn pair through
 1. **Two on-device unknowns** (the only blockers left for the ctx-pool
    candidate): GMMU translation survival across the ep11 TLBI on T8150
    silicon, and the true realloc interval. The mid-chain instrument is
-   dead (F38–F40); needs a fresh design — post-bypass primitive or an
-   off-chain poll.
+   dead (F38–F40); the fresh design is **p438**
+   ([`p438-reconstructed-race-device-spec.md`](p438-reconstructed-race-device-spec.md))
+   — userspace-only (no KRW/ANE in the timed path, killing F38/F40 by
+   construction), victim = stalearm's receipted marker queue
+   (`last_dispatch` heartbeat), claimer = fresh Terminus launch running
+   stalescan v2 with dispatch-number adjudication against `lastdone`
+   (`C-VERDICT post_death_dispatches=`). Spec'd with the five gates
+   checked in advance and kill criteria recorded; harness committed to
+   Terminus (`5a96046`, BUILD SUCCEEDED) — ready for the next device
+   session.
 2. **Reachability/trigger placement**: which in-kernel path drives the
    vulnerable ep11/retype interleaving with attacker-controlled timing
    (AGX user-client excluded per SlGJNF's negative result).
@@ -72,6 +98,11 @@ disassembly (F10's t8110dart table 3).
   zero-SAPT; Dekker arms inside ep11)
 - `5e018e7` — meeting notes §12 (reprioritization + queue state)
 - `d85c2ae` — F46 reconstruction + no-shared-lock receipt
+- `ac9a403` — consolidated catch-up note (this doc)
+- F47 + p438 spec — SlGJNF cross-check, F11 in-place correction, §11
+  attribution annotation, p438 device spec (this commit)
+- Terminus `5a96046` — p438 v2 harness (stalearm/stalescan
+  adjudication, BUILD SUCCEEDED)
 
 ## Discipline reminders
 
