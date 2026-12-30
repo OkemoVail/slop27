@@ -512,3 +512,15 @@ window) remains untested and is now the live-critical-path item.
   `0x…bb0ff0..bb12c`); `0xcafebee5` identified as SPTM's generic error
   code (movz+movk pattern), ruling out a raw-selector dispatch for the
   0xBEE0-family inside SPTM TEXT_EXEC.
+- §6b p434 run 6 panic adjudication (2026-12-30 evening): the
+  `Kernel tag check fault` panic at 18:07:31 is **the KRW bulk walk's
+  own tooling crash under pressure, not the retype race landing** —
+  see F27 in the master register for the full receipt chain. Two useful
+  kernel-side receipts for this file's method: the nested kernel's real
+  unslid base is `0xfffffe000700c000` (LC_FILESET_ENTRY vmaddr; the
+  earlier `0xfffffe000b718000` figure was `__DATA_SPTM`'s vmaddr, not
+  the image base), and KASLR slide `0x3a2b8000` (run-6 cache hit)
+  unslides the panic PC to `0xfffffe000b49f178` = a memcpy tail in
+  kernel `__TEXT_EXEC`. The "Kernel tag check fault" formatter lives at
+  unslid `0xfffffe000adb47dc` (panic-tree fn; caspal `0xdeadbeef`
+  signature visible) — the same assert-family method as §6a locates it.

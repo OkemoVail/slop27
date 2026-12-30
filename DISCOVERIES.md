@@ -171,6 +171,17 @@ via the IOUAT init globals (§F20). Results, newest first:
   confirmed in silicon.
 - **p427 — compact UAT_UNMAP cartography: self-verified negative** —
   the plain-launch path leaves no observable window there.
+- **p434 run 6 — panic adjudicated (F27)**: the 18:07:31 `Kernel tag
+  check fault` panic was the KRW bulk walk reading the ANE control
+  slot's PT root in an untagged form under pressure (tag 0xe → 0xf read
+  corruption; the tag-0 gate doesn't cover 0xf) and retargeting the
+  window at it — the kernel's hardware tag check then faulted on the
+  fill memcpy. **Not the retype race landing**; the victim witnessed
+  clean on every completed scan, and the ANE transport itself degrades
+  at this pressure ("no memory (transient)", 22s fill latency). memlvl
+  26 is the deepest pressure receipted all session — the band is
+  reachable, but the witness tooling must be armed before churn and
+  gated against tag-0xf corruption to survive it.
 
 **The one-line state**: the SPTM-side race is deterministic and the
 trigger surface is receipted live (ep10/ep11 driven by an ordinary app);
