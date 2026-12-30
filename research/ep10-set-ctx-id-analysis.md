@@ -135,6 +135,67 @@ at all at the critical step, no SAPT involvement at any step.
   SAPT-free surfaces; both need only trigger engineering, not a SAPT
   ordering property.
 
+## 6a. Kernel-side IOUAT caller analysis (2026-12-30, 24A446 kernelcache) `[VERIFIED]`
+
+Fresh decode of the 27.0.1 kernelcache (`com.apple.kernel` nested image,
+stripped; located via `IOUnifiedAddressTranslator.cpp` assert strings).
+All addresses unslid kernelcache VAs.
+
+### The CTXID ioctl pair
+
+- **`IOUAT::setClientContextID`** @ `0xfffffe000b425440` (line 728):
+  debug receipt → **`commitUnmaps()`** (`0x…b424554`) → object lock
+  (`casa`) → `pmap_iommu_ioctl_internal(sel=0xBEE0,
+  UAT_PPL_IOCTL_SET_CONTEXT_ID)` → unlock.
+- **`IOUAT::removeClientContextID`** @ `0xfffffe000b425580` (line 749):
+  same shape, **also drains the unmap queue first** (`commitUnmaps` at
+  `0x…b4255c8`), then `sel=0xBEE1` (`UAT_PPL_IOCTL_REMOVE_CONTEXT_ID`).
+- Both are IOKit-vtable-dispatched (no direct BL callers); the ioctl
+  lands in `pmap_iommu_ioctl_internal` (`0x…ada3cec`, a PPL trampoline —
+  `blraa` into PPL space with `x17=0xfc0b`).
+- The **death path is asymmetric**: `IOUAT::taskDied` @ `0xfffffe000b42438c`
+  (line 792; receipts "The task that owns IOUAT object %p has died")
+  calls `commitUnmaps()` then ioctl **`0xBEE2`
+  (`UAT_PPL_IOCTL_FREE_ALL_PAGE_TABLES`)** — and **never
+  `removeClientContextID`**. (Correction from an earlier read of this
+  function: the `0xBEE2` error receipt says "failed to free all page
+  tables on task death", confirming the selector's identity.)
+
+### Consequence: the death path is a trigger of its own `[VERIFIED shape]`
+
+`sptm_uat_destroy_state` @ `0xfffffff0270bae54` (SPTM image, entry via
+the `sptm_uat_destroy_state` string assert-refs at `0x…bb118`/`0x…bb180`)
+**asserts `state->context_id == 0xFFFF`** before freeing the state:
+`ldrh w8,[x19,#0x18]; cmp x8,0xffff; b.ne` → assert-cluster panic
+(`uat.c`, assert string `state_object->context_id`, line `0x7f1`=2033).
+If the dying client had a ctx still allocated and nobody ran the explicit
+remove first, **SPTM panics the device**. Two implications:
+
+1. **Ctx release happens only through the explicit client-driven
+   REMOVE_CTX_ID path** (the fire-and-forget TLBI path, F1/F4) — there is
+   no alternate death-time release. The F11 realloc window is therefore
+   exactly `ep11 remove` → (pool) → `ep10 set`, as hypothesized.
+2. A user process that dies with its GPU context still holding a live
+   ctx (e.g. killed between Metal context creation and normal teardown)
+   forces the destroy-state assert — a **user-reachable SPTM panic**, a
+   denial-of-service receipt of the protocol gap (not an infosec
+   primitive, but a clean negative control for on-device work: it
+   proves the remove-before-destroy ordering is load-bearing).
+
+### Ctx-slot reallocation ordering (kernel side)
+
+`commitUnmaps` drains the deferred-unmap queue before the ioctl in all
+three CTXID paths (set, remove, taskDied), so the kernel-side queue is
+never stale across the ioctl. The SPTM-side sync gap is the whole story:
+ep10 (set) does nothing GMMU-side, ep11 (remove) has the broken
+fire-and-forget oracle. The kernel glue cannot close what SPTM leaves
+open.
+
+Open sub-questions: exact SPTM-side dispatch target of `0xBEE2`
+(computed jump in PPL glue; `[OPEN]`), and whether the destroy-state
+assert at line 2033 is reachable from any path where ctx was never
+allocated (probably not: `init_state` starts ctx at 0xFFFF).
+
 ## 7. Open questions this doc does not answer
 
 - Whether the GPU/RTK ever re-walks the TTBAT slot on ordinary misses,
@@ -142,6 +203,13 @@ at all at the critical step, no SAPT involvement at any step.
   stale translation is. Needs RTK firmware analysis (the 27.0.1
   `armfw_g18p.im4p` is on disk, 3.5 MB, im4p container not yet decoded —
   no bvx2 stream; needs container workup).
+- ~~Whether XNU's context-ID allocator reuses IDs immediately (LIFO) or
+  defers~~ → **answered 2026-12-30 (§6a)**: there is no XNU-side
+  allocator at all — the ctx is an SPTM-side slot keyed by the IOUAT
+  state object; release happens only via the explicit REMOVE_CTX_ID
+  ioctl, and the death path panics if that was skipped. The realloc
+  interval is therefore governed by the SPTM mailbox round-trip and
+  driver teardown order, not by a kernel allocator policy.
 - Whether `SET_CTX_ID`'s occupied-slot panic (either-halfword valid-bit
   check at `0x…b817c`) can be reached in practice when ep11 has cleared
   the slot — i.e., whether the CAS-guard ordering guarantees the clear
@@ -170,3 +238,18 @@ at all at the critical step, no SAPT involvement at any step.
   IDs visible in the panic blocks (`0xdba`, `0xdbe`, `0xdd0`,
   `uat.c:`-family strings) match the uat.c assert-cluster pattern of
   the other UAT endpoints.
+- §6a kernel-side analysis (2026-12-30, same session): 24A446 kernelcache
+  nested `com.apple.kernel` image (stripped; located via its
+  `LC_FILESET_ENTRY` at container fileoff `0x8000`). Functions located
+  by `IOUnifiedAddressTranslator.cpp` assert-string xrefs (string VAs
+  `0xfffffe00070ca50a` file / `0x…ad2` setClientContextID /
+  `0x…b29` Removing / `0x…bbb` died / `0x…c02` free-all). Method:
+  adrp+add xref scan over kernel `__TEXT_EXEC` (VM `0xfffffe000aba4000`,
+  fileoff `0x3ba0000`) → pacibsp walk-back → full disassembly.
+- Same-session cross-checks: `commitUnmaps` caller census (6 call sites:
+  taskDied, setClientContextID, removeClientContextID, +3 in the
+  unmap/queue machinery); SPTM-side `sptm_uat_destroy_state` located via
+  its own assert string and disassembled in full (context_id check at
+  `0x…bb0ff0..bb12c`); `0xcafebee5` identified as SPTM's generic error
+  code (movz+movk pattern), ruling out a raw-selector dispatch for the
+  0xBEE0-family inside SPTM TEXT_EXEC.
