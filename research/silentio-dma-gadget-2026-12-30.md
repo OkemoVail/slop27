@@ -178,13 +178,19 @@ size 0 in this image.
 
 ## 6. Q2 verdict
 
-**DMA-write gadget located and bounded.** The DMASHIM AXI master writes
-`(addr64=len)` pairs consumed from per-op descriptors whose address field
-is produced by a per-op vtable call — a single-vtable-slot redirect patch,
-deliverable through the patchbay staging seam (Q1), turns any legitimate
-DMA message into an arbitrary-physical-address write that SPTM cannot see.
-The remaining work is identification of the exact vtable slot (static,
-configure-path decode) and the reset channel (Q3).
+**DMA-write gadget located and bounded.** The DMASHIM AXI master consumes
+per-op descriptors `{regbase, buffer, len, addr64}` and programs
+`(addr64, len)` directly into the channel register block. The `addr64`
+field is the **return value of the stream consumer's notify callback**
+(`[ring_obj]→vtable+0x18` at `0x1be8`, stored at `0x1bf8` — §4.1), so
+the minimal gadget is a return-value redirect: patch the callback to
+`mov x0, <chosen-physical>; ret` — two plain arm64 instructions, zero
+PAC in the image — deliverable through the F42 patchbay seam. Every other
+code path (dispatch, ring walk, cache-clean, completion) runs unmodified;
+the AXI write lands with no SPTM interception (zero SmartIO dispatch
+entries — corpus-confirmed). The AP-side validation path is dead in this
+build (§4.2). Remaining work: the exact vtable slot the notify callback
+binds to (configure-path decode), and the reset channel (Q3).
 
 ## Receipt index
 
