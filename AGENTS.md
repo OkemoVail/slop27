@@ -70,6 +70,7 @@ research/
   opa334-sptm.md                       ← opa334's statements
   apple-sptm-advisories.md             ← Apple advisories
   corrected-comparison-sources.md      ← source-correction log
+  ep10-set-ctx-id-analysis.md         ← ep10 SET_CTX_ID analysis (F11 [VERIFIED])
 ios-firmware-comparison-report.md      ← older report (superseded in places —
                                            see [CORRECTED 2026-12-30] annotations)
 tools/
