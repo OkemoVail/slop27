@@ -1,0 +1,212 @@
+# SPTM Bypass Working Meeting — Notes
+**Date:** 2026-12-30 (evening session) · **Convened by:** operator directive ("launch 10 subagents to find a sptm, and a suitable one, make sure they can communicate")
+**Format:** 10 parallel read-only research seats, structured briefs (surface / candidate / evidence / instrument / kill criteria), cross-shared for rebuttal. No device contact — p436 presscarve smoke was live on the main thread throughout.
+**Status:** Round 1 complete (10/10 briefs in). Rebuttal round pending. Steering of the main thread dispatched on the presscarve verdict.
+
+---
+
+## 0. TL;DR
+
+1. **Presscarve (p436) is adjudicated structurally blind by four independent seats** (Attendees 3, 8, 9, 10). Every round it runs produces receipts indistinguishable from noise. The main thread was steered to stop buying rounds and run the positive control first.
+2. **The strongest surviving candidate family is the ctx-pool path** (ep11→ep10), converged on by three seats (Attendees 2, 4, 9) with a fully-specced instrument built entirely from existing machinery.
+3. **A new family entered the table** (Attendee 5, 7): the *argument seam* — corrupt XNU-side data that SPTM endpoints consume, and let the monitor write attacker-chosen values itself. Two of its cheapest experiments are read-mostly and decisive either way.
+4. **Register corrections logged** (§5): the "receipted" PT-landing band is corpus-transferred; F29's pivot recommendation wore an unearned [VERIFIED]; F26 carries a latent F28-class self-mask; F24 overstates ADAM's stale-translation receipt.
+5. **New doctrine adopted** (§7): a five-gate checklist every proposal must pass *on the whiteboard* before a single device round, plus a register-hygiene rule: no finding row may carry a recommendation.
+
+---
+
+## 1. Attendance and assignments
+
+| Seat | Assignment |
+|---|---|
+| 1. PPL entry-surface cartographer | XNU→SPTM call gates, validation seams |
+| 2. Ordering-window specialist | Teardown-path SAPT/TLBI ordering census |
+| 3. Retype-on-reuse specialist | Presscarve premise chain, grooming, witness→primitive step |
+| 4. GPU-adjacent remnant evaluator | What survives F25/F28/F29 |
+| 5. SPTM binary static analyst | PPL/SPTM artifact inventory, handler decode |
+| 6. Public-knowledge intel analyst | External research sweep through 2026 |
+| 7. Alternative write-primitive scout | Non-race writers into PPL memory |
+| 8. XNU allocator internals analyst | Free-list mechanics, grooming recipe |
+| 9. Devil's advocate | Register audit, kill review, standards |
+| 10. Instrumentation standards designer | Doctrine, presscarve adjudication, positive control |
+
+---
+
+## 2. Round-1 brief summaries
+
+### Attendee 6 — Public intelligence sweep
+- **Every public SPTM bypass ever documented goes through the AGX**: Rocket (17.0–17.3.1, `_arm_arch_resume_uat` restores TTBRs unvalidated from hibernation context on GPU wake; fixed 17.4b4/CVE-2024-23296), Titan (open reimplementation), dmaFail (pre-16.6, AGX L2 debug regs; AGX runs **DART-less** with a µPPL instead), momentarius (A12/A13 hardware bug, unpatchable, **alive on iOS 27.0.x**).
+- The 27.x public race community (sptm-lab, ADAM, rowanwang67, Ping-2o, Blu3Jay74) is **bunched exactly where our register is**: stale translation proven, freed-PA reclaim + in-flight write achieved by no one.
+- **New lead 1:** the G18P RTK resume-path census has never been run (our F15 work censused teardown, not resume). Rocket's fix is 4 majors old so the hardened shape is likely — but even hardened, the fix creates a new trust relationship (driver-supplied TTBR constant) nobody has audited on A19.
+- **New lead 2 [SPECULATION]:** the "incredibly cursed" 27.2b3-patched bypass opa334 warned about (Oct 17, before any public race research) is plausibly the same UAT/Dekker+GMMU-TLBI fix family our disassembly receipts — and F3 receipts that fix as **DT-disarmed on our exact device through 27.3.1**. If true, the "patched" bypass may still be armed on d23ap.
+- Apple 27.3 advisory CVE-2026-145396/402 (Secure Exclaves, credited to Calif) = vendor-confirmed post-kernel protection-boundary bypass alive on ≤27.2.x.
+
+### Attendee 4 — GPU-adjacent remnants
+- The kill set (F25/F28/F29) killed the *chase geometry*, not the GPU.
+- **Candidate S1 — the ep10/ep11 ctx-pool ASID-reuse write:** A dies → ep11 `remove_ctx_id` (TTBAT slot cleared, racy TLBI, **no SAPT mutation ever** — F7) → B's first Metal use → ep10 `SET_CTX_ID` installs a new root in the **same slot** with `dmb osh` only (no TLBI, no Dekker, no SAPT — F11, verified both 27.0.1 and 27.3.1). Any ctx-tagged GMMU state surviving the TLBI is consumable by B's legitimately-resident work at colliding VAs. Slot collision is receipted live (p429/p430).
+- Every kill receipt is provably absent on this path: F25 (nothing of B's pins A's frames), F29a (B's buffers are properly bound), F29c (the SAPT wall structurally absent — no SAPT mutation anywhere in the cycle), F23/F24 (different writer: the *new* ctx's writes), F28 (the 799-round corpus never varied ctx identity).
+- Counter-evidence acknowledged: p427's canary negative (19,956 VA reuses, 0 hits) — but it was same-ctx under churn, no ctx identity variation, no VA-collision receipt.
+- Instrument: the two-ctx pinned-canary experiment (p431 stalearm/stalescan inverted, victim pages pinned via IOSurface CFRetain past death). First two kill criteria are pure static work (Fender MMIO flush trace; kernel ctxid quarantine census).
+
+### Attendee 2 — Ordering windows
+- Full path census P1–P10: only the **ep11→ep10 ctx-pool cycle** carries ordering that differs from the dead SAPT-revoked-first retype family. Queue churn never reaches SPTM at all (97,667 cycles, no slot free). Pageout/jetsam collapse into the retype family or ctx-death family.
+- **Candidate P2 — the ep10 descriptor-reinstall window:** self-closing on the attacker's own next action, indefinitely retryable, ~zero cost per attempt. The critical delta: **p431's cross-ctx negative ran with a 9-second claim latency** — a compressed (<500ms) ep11→ep10 cycle has never been receipted, so the existing negative may say nothing about the window.
+- Instrument: TTBAT-slot-bracketed realloc sweep (ttbatmap snapshots around kill and claim, claimer sweeps for markers + KRW-reads victim's old PT root PA for the new ctx's descriptor writes). Self-falsifying cleanly — zero with both brackets live is a true negative.
+- Kill criteria: GMMU re-walk on ordinary miss; firmware queue-abort; slot-claim latency floor >~1s.
+
+### Attendee 7 — Alternative writers (the seam family)
+- **The register's three families all race SPTM head-on; the seam family hands SPTM attacker-chosen arguments and lets the monitor write them itself.**
+- Ranked: **W1c** (the `H` gfx-handoff region kernel-alias write probe — one reversible qword decides; firmware-writable by construction, kernel-side alias is the only unknown) → **W5a** (decoder-resumed walk of the F20 `0xf5fffe2416201900` anchor — pure read, feeds W1a) → **W1a/W1b** (ep10 root-source census + ep2 MAP_TABLE static pass — **if ep10's root comes from a kernel-writable source, the ctx-pool family stops being a lottery and becomes a controlled primitive**) → W2 (DART table-3 census — F10's strings prove SPTM validates DART retypes, not that the window is racy) → W5b (readable-PPL cartography) → W3 (speculative, expected negative) → W4 (rowhammer, parked).
+- Kill criteria per family specified; W1c dies iff the aperture alias is RO — one probe either way.
+
+### Attendee 9 — Devil's advocate (register + presscarve kill review)
+**Register audit — four load-bearing unreceipted premises:**
+1. The "receipted PT-landing band free <~100MB" is **corpus-transferred** (16e/ADAM, other researchers' geometries), never receipted on T8150. Our device has only receipted two shallows.
+2. **F29's pivot recommendation** ("the live open path is the CPU-side realloc race") is an inference wearing a [VERIFIED] aura — the premise presscarve was built on. sptm-lab's PT_LANDED had an **in-flight GPU writer**; presscarve kept the witness and dropped the writer, and nobody re-derived the chain from the modification point.
+3. **F26's ptlure negative carries a latent F28-class self-mask** (scan skips its own markers at probe_plan.m:1384–1386 — the same defect F28(a) flagged in ptlure2, one row up, never audited).
+4. **F20 already receipted presscarve's Phase-0 anchor broken** (`0xf5ff...` fails the op's `(fwObj >> 48) == 0xffff` gate by construction; the smoke's `ttbat_rc=-1` confirmed it live). The wrapper magic `0x0000bee500010004` has no register receipt.
+
+**Presscarve blindness (each of the first three independently fatal):**
+- (2.1) Zero-fill erasure kills every channel: residue dies on every reuse path we've ever instrumented (F24 caveat, the 586k-false-receipts lesson, PT pages zeroed at allocation). No write side exists after `pool = nil`.
+- (2.2) Channel (c) scans the wrong population entirely (GPU UAT leaf tables vs the XNU pmap leaf tables the bait's CPU VAs need), and the GPU tree doesn't grow during the window.
+- (2.3) Truncated reads cover ~25–50% of each table silently. (2.4) Silent `continue` on failed reads — all-reads-failed receipts byte-identical to clean (F28(c) verbatim). (2.5) 768MB pressure budget can't reach the band; freeMB sampled at round end, not the race moment — and the pool free *increases* free memory at the exact instant the band is needed. (2.6) Free side unreceipted, no detector. (2.7) ~16 leaf demands vs 16,384 marker pages per round ≈ 0.1% draw.
+- **Weakest link:** that pre-free marker content survives reuse. It doesn't, by our own receipts.
+- **What survives the DA's kill test:** the ctx-teardown→follow-on delay scan with sub-µs sampling (Stage 3, §8 item 1) — passes all five gates, never run.
+- **Pre-killed list** (§7 below): raw-VA chases, detachBacking frees, bound-buffer pre-free chases, dead-ctx in-flight writes, more-rounds-on-blind-instruments, shallow-pressure attempts, sysctl telemetry, queue churn as an ep10/ep11 driver.
+
+### Attendee 10 — Instrumentation doctrine + presscarve adjudication
+- **Nine-part doctrine** (D1–D9): receipted-mechanism, success-registrable, failure-registrable, freshness, regime, linkage, coverage, execution, durability.
+- **Presscarve adjudication: channels (a)/(b) void (fault-fill blindness), channel (c) void as built** — 25% coverage (4KB of 16KB, slots 1024–4095 invisible by construction), Phase-0 walk caps at 256 pre-existing leaves with no cap-hit emit, the fresh bait-allocated leaf tables are never in the scan set, silent read failures, uncontrolled PTE-shaped false-positive shape without paired-word confirmation.
+- Regime: **PARTIAL FAIL** — free-MB measured but not enforced; the op's own budget (~768MB) is self-defeating (pool free increases free at the race moment).
+- Linkage: **FAIL** — no receipt ties bait allocations to the marker pool; the pool's PAs were never captured.
+- **The positive control (§3):** one round, ~2 min, zero pressure — KRW-plant `0x91919191_E7E71234` into a known-unused slot of a known leaf table, run the unmodified channel-(c) rescan, expect PT-LANDED with paired-word confirmation. Plant one deliberately in the last-25% region first: a miss there receipts the coverage defect on-device. Plus data-channel control (pwrite a marker into the bait file pre-fault) and negative control (scan a known-clean page). **Rounds 1–2 (controls) are the gate; ~15 device-minutes before any race ticket is purchasable.**
+
+### Attendee 8 — Allocator mechanics
+- SPTM is **downstream of PA selection**: XNU picks the page (per-CPU LIFO local list → global LIFO free queue — machinery strings receipted in our kernelcache.dec), SPTM retypes it in place. Grooming is won or lost in XNU's free lists.
+- **Size inversion required:** current defaults (256MB pool = 16,384 pages vs 16 leaf demands/round) ≈ 0.1% hit rate. Inverted (pool 16–32MB, bait 2GB → 64 leaf demands) ≈ 3–6% before LIFO concentration — two orders of magnitude.
+- **Grooming recipe:** free in reverse-slice order as N small MTLBuffers with slice-tagged markers (drop-slice ID in the tag = direct LIFO receipt), pre-arm the bait mmap before the free, fault immediately same-thread same-tick, jetsam is a hazard not a page source (it buries the head above our markers at exactly the depths we need).
+- **Witness (c) structural gap confirmed independently:** it scans yesterday's leaf list; the fix is a post-bait root re-walk and set-diff. **The type-transition witness (FTE poll for `XNU_PAGE_TABLE` on the pool's own PAs) is the only one immune to PTD zeroing** — one static RE task (FTE indexing) enables it.
+- Kill criteria: SPTM-private PT pool (disjoint from XNU free lists), zeroed PTD pages (kills residue channels; type-transition witness survives), band unreachable without instrument self-destruction, jetsam storms, loose PTE-heuristic false positives.
+
+### Attendee 5 — SPTM static surface
+- Full 12-endpoint dispatch table re-derived on both images; FTE type-name table decoded (68 entries — the decode key for every type compare in the image); `sptm_uat_revoke_sapt_multipage` fully decoded (third SAPT-mutating site, F6-consistent ordering, 128-page batch bound, refcnt checks at FTE+8/+0xc — **partially contradicts the corpus claim that the refcnt guard is new in 27.2**; rebuttal to settle).
+- **Candidate — the torn TTBAT descriptor pair:** ep10 writes the two 8-byte descriptors as two separate plain `str`s (d0 then d1), ep11 clears d1 then d0. The per-CPU guard CAS serializes SPTM CPUs — **nothing serializes the GMMU**, which walks the table in hardware. A walk landing between the stores reads a torn pair. No SAPT mutation anywhere in the cycle can close it. [VERIFIED-disasm] for the store structure; [HYPOTHESIS] for GMMU consumption.
+- New anchors: the ctx-registration table at perCPU `+0x138` (27.0.1) / `+0x148` (27.3.1) — a second KRW-readable timing witness for ep10/ep11 interleavings.
+- Missing-image risk: the 27.2.1 SPTM is extractable from the local IPSW — the torn-pair structure must be re-verified there before building on it (target window is ≤27.2.1).
+- Highest-value missing artifact: the **mailbox doorbell decode** (can the AGX firmware drive ep4–ep11 autonomously, or only the kernel?) — everything about "peer timing" hangs on it.
+
+### Attendee 1 — PPL entry-surface cartography
+- The deterministic-bypass family, if it exists on this build, lives in one of two places: **candidate #1 — a missing ownership check** on a claim path (purely static to confirm/kill, one disassembly session; the RTK `UMA FW id state has bad context ID` assert is the on-device adjudicator), or **candidate #2 — the ep1 barrier-free free** (the destroy-state path frees PT-root frames with no GMMU-invalidating barrier; dies if the GMMU re-walks TTBAT per access).
+- Candidate #3: the ep11 flush-slot pre-check vs ep7 tail interval — decidable statically from the 27.3.1 image; if Apple's fix family already covers it there, that's evidence their own audit found it unreachable.
+- Both live candidates are alternative consumers of the same conditional KRW — compatible with any race line, not competitors for the pressure band.
+
+### Attendee 3 — Retype-on-reuse (presscarve's own premise chain)
+- **The mechanism is real and receipted** (XNU `alloc_ptpage` draws the free-list page, SPTM retypes it in place; on d23 both CPU and GPU table families are pool-fed — `uat-enforce-gpu-carveout`=0 per F3). **The premise is sound; the free path is wrong.**
+- **The geometry break:** presscarve frees via explicit `pool = nil` dealloc — the IOUAT teardown chain (F9) plausibly clears the GMMU encoding, in which case the freed pages retype *cleanly*: no drain gate, no race. The receipted landing geometry (Run 193) is the opposite: **retained** buffers whose pages XNU reclaimed under pressure while the mapping stayed live — encoding survives, translation stays live, the retype traverses the vulnerable trust-based TLBI.
+- **Run 193's exact conditions to replicate:** baseline free ~61MB before the run's own chunks (the run entered the band, didn't create it), tracked zero-copy GPU pages reclaimed at free=312 pages, 4GB sparse leaf-bait, landing caught by **L1-scan** (leaf-table descriptor PAs matched against tracked PAs) because AF=0 broke the entry0 detector, intermediates guarded in physmap reads, landing within seconds of trigger.
+- **The witness→primitive step presscarve doesn't have (v102 shape):** a GPU shader polling its own still-mapped tracked pages through the live translation, writing a forged valid PTE into an unused slot at the moment the page becomes a live table, before the TLBI drains. Post-hoc writes are dead by two receipts (canary-refault + our F23/F24). **The write must be in flight during the retype.**
+- Kill criteria: (1) static — CPU leaf tables not drawn from the general pool (strings argue against); (2) geometry — dealloc clears FTE+6 *and* retained-reclaim unachievable for a userspace app; (3) instrument — the blindness defects standing (a "clean" corpus proves nothing); (4) race — refault beats the in-flight write across the burst-timing space; (5) transport — even small-kreadbuf rescans die in-band.
+
+---
+
+## 3. Convergence findings (the meeting's real signal)
+
+**Three-seat convergence on the ctx-pool family (Attendees 2, 4, 9):** the ep11→ep10 cycle is the most under-tested surface the receipts leave open. Three independent derivations: the S1 ASID-reuse write (A4), the compressed <500ms trigger on the ep10 descriptor reinstall (A2), and the DA's own kill-test survivor (A9, the Stage-3 delay scan). Shared instrument: TTBAT-bracketed two-ctx experiment, existing p431 machinery inverted, with VA-collision + slot-collision receipts required to keep a clean corpus honest.
+
+**Four-seat convergence on presscarve's blindness (Attendees 3, 8, 9, 10):** wrong table family, frozen scan set, slot-0 self-erase, 25% coverage, silent read failures, unenforceable regime, unreceipted free side, no writer. Independent derivations from four different starting points (premise chain, allocator mechanics, kill review, instrumentation doctrine). This is not a dissent — it's a verdict.
+
+**Two-seat convergence on the seam family (Attendees 5, 7):** stop racing the monitor's orderings; corrupt what it consumes. W1a (ep10's root source) is load-bearing for the ctx-pool family too — a kernel-writable root source converts the race into a controlled primitive. A6's Rocket template is historically a seam attack (MDSID-drop corrupts driver fields the firmware consumes).
+
+**Cross-family interlocks:** A5's torn-pair decode strengthens A2/A4's window (the two stores are unsynchronized even within one endpoint); A1's candidate #2 (ep1 barrier-free free) is the static precondition of A4's S2 (stale walk-cache over freed PT frames); A6's G18P resume-path census and A5's mailbox doorbell decode are the same firmware-surface program.
+
+---
+
+## 4. Verdict on presscarve (the live op)
+
+**Fail — all three kill-test prongs.** Mechanism: the explicit-dealloc free path forfeits the GMMU encoding and live translation; residue is erased on every reuse path by our own receipts. Instrument: cannot register success in any channel (wrong population, frozen scan set, slot-0 self-erase, 25% coverage) and cannot register its own failure (silent continues; all-reads-failed ≡ clean). Regime: unenforceable as budgeted, sampled at the wrong moment, and the free side of the race is unreceipted with no detector.
+
+**What's right about it and survives into the rebuild:** pre-pressure arming (F27 lesson applied), direct free-MB measurement replacing memlvl, disjoint 0xE7E7xxxx marker family, mid-chain KRW gating, durable per-round emits, early-exit hit preservation.
+
+**Mandatory sequence before any further race rounds:** (1) Attendee 10's positive control (~2 device-minutes, zero pressure) — plant a marker via KRW into a known-unused leaf slot, prove the detection path end-to-end, including a deliberate tail-region plant to receipt the coverage defect; (2) Attendee 3's geometry fix — retain-and-reclaim per Run 193, not explicit dealloc; (3) Attendee 8's sizing inversion (pool 16–32MB, bait 2GB, slice-tagged LIFO feeding); (4) Attendee 3/8's witness fix — post-bait root re-walk, set-diff scan, all-slot markers, full 16KB coverage, paired-word confirmation, completeness receipts; (5) only then, race rounds with freeMB enforced in the verdict line; (6) the v102 write side is what turns the witness into a primitive — a witness-only presscarve can never be more than cartography.
+
+---
+
+## 5. Register corrections (for the next F-row)
+
+1. **F26 / F28(e) / F29 wording:** the PT-landing band (free <~100MB) is [CORPUS] (16e Run 193 / ADAM), not [VERIFIED] on T8150. Reclassify.
+2. **F29's recommendation sentence** ("the live open path is...") moves out of the receipt row into strategy, tagged inference. Per the new hygiene rule: receipts certify what happened; recommendations live elsewhere.
+3. **F26 latent self-mask:** ptlure's body scan (probe_plan.m:1384–1386) skips its own markers — the F28(a) defect class, unflagged one row up. F26's "witness design proven" claim is false for the marker-into-PTE outcome.
+4. **F24 overstatement:** ADAM's "stale ≥1s post-plain-release" was re-attributed to deferred teardown (krw-gmmu-paths §4.5), not stale TLB. Annotate.
+5. **Refcount-trust contradiction (rebuttal item):** A5's decode shows refcnt checks at FTE+8/+0xc in 27.0.1 revoke_sapt; the corpus claims the guard is "new in 27.2" (FTE+5). If the same fields, the corpus is wrong; if different counters, both stand.
+6. **F20 corollary:** the fw IOUAT global does not hold a plain KVA — any op gating on `(>> 48) == 0xffff` against it is dead on arrival. The p436 wrapper magic `0x0000bee500010004` needs a receipt or removal.
+
+---
+
+## 6. The meeting's ranked candidate list
+
+| Rank | Candidate | Family | Cost to first receipt | Decisive? |
+|---|---|---|---|---|
+| 1 | **Compressed ep11→ep10 ctx-pool cycle** (<500ms, TTBAT-bracketed, two-ctx pinned-canary) | Ordering window (A2/A4/A9) | ~1 device session, machinery exists | Yes — zero with live brackets is a true negative |
+| 2 | **W1c `H` handoff-region write probe** | Argument seam (A7) | Minutes on-device, one reversible qword | Yes — write lands or it doesn't |
+| 3 | **W1a/W5a ep10 root-source census + decoder walk** | Seam (A7) + interlock for #1 | Static + one KRW read | Yes |
+| 4 | **A1 candidate #1 — missing ownership check** (claim path) | Validation bug (A1) | One static disassembly session | Yes |
+| 5 | **Presscarve v2** (retain-and-reclaim, Run-193 geometry, rebuilt witnesses, positive control first) | Retype-on-reuse (A3/A8/A10) | ~15 device-min controls, then rounds | Yes after the control gate |
+| 6 | **A5 torn-pair TTBAT seam** + ep1 barrier-free free (A1 #2) | Validation/race hybrid | Static (verify in 27.2.1 image first), then device | Torn-pair catch is receipt-hard; indirect witnesses specified |
+| 7 | **A6 G18P resume-path census** (Rocket template) | Firmware seam | One afternoon, corpus on disk | Census is decisive for the template's viability |
+| 8 | **W2 DART table-3 census** (F10) | IOMMU seam | Workstation + one device read | Decisive for F10 |
+| 9 | **A6 cursed-bypass convergence** (27.2b3 == our race family, DT-disarmed per F3) | Meta | Patchdiff of local IPSWs | Strengthens priors, not a primitive |
+| 10 | **A1 candidate #3, A5 mailbox doorbell, A5 batch-boundary** | Various | Static | Decisive each |
+
+**Park:** W3 speculative channels, W4 rowhammer, momentarius port (A12/A13 silicon, definitionally dead for A19 — existential value only: SPTM *is* bypassable on 27.0.x).
+
+---
+
+## 7. Adopted doctrine (the five gates + hygiene rule)
+
+Any proposal must pass all five **on the whiteboard** before a single device round:
+
+1. **MECHANISM:** the specific mechanism receipted on this build at this exact geometry. A receipt from another geometry does not transfer. If the mechanism was modified during a pivot, re-derive the premise chain from the modification point down.
+2. **SUCCESS-REGISTRABLE:** write down the exact bytes a success produces; prove from source that no mask, skip-filter, truncation, zero-fill, or `continue` can erase them — before the corpus, not in a forensic audit after.
+3. **FAILURE-REGISTRABLE:** every channel emits completeness receipts (reads attempted/succeeded/failed/skipped, coverage fraction, control liveness). An instrument death must be mechanically distinguishable from a clean round.
+4. **REGIME:** enterable with a receipt at the race moment (not round end), and proven survivable by the witness. If the witness needs a band it dies in, that's a whiteboard finding.
+5. **BOTH SIDES RECEIPTED:** a free detector and a write detector before any corpus. If either side has never fired on this device, the first round's only job is receipting that side, alone.
+
+**Hygiene rule:** no finding row may carry a recommendation. Receipts certify what happened; strategy lives outside the register, tagged as inference — or it launders itself into a premise (the F29→presscarve path).
+
+**Pre-killed (shoot on sight):** raw-VA/unbound chases (F29); detachBacking frees (F29, unless a working signature is receipted first); bound-buffer pre-free chases (F25); dead-ctx in-flight writes (F23/F24); more rounds on any instrument that hasn't passed gate 2 (F28); shallow-pressure PT-landing attempts (F26/F27); sysctl race telemetry (F18); queue churn as an ep10/ep11 driver (F21).
+
+---
+
+## 8. Action queue
+
+**Static first (no device, ordered):**
+1. Fender MMIO trace in RTK's ctx-teardown callee tree (kills or clears S1's hardware half) — A4/A2
+2. Kernel ctxid allocator quarantine census (kernelcache.dec) — A4
+3. `alloc_ptpage→sptm_retype` edge trace in our d23 kernelcache (R4a x16 trick) + FTE+6 lifetime across MTLBuffer dealloc — A3 (the single fact that decides presscarve's free path)
+4. Ep10 root-source census (W1a) + decoder-resumed walk (W5a) — A7
+5. A1 candidate #1 ownership-check disassembly session
+6. Torn-pair structure verification in the 27.2.1 image (local IPSW extract) — A5
+7. Ep11 flush-slot pre-check position in 27.3.1 — A1 #3
+8. G18P RTK resume-path census (Rocket template) — A6
+9. DART table-3 barrier census + DT instance map — A7 W2
+10. FTE indexing RE (enables the type-transition witness) — A8
+11. Mailbox doorbell decode — A5
+
+**Device (gated on the static results):**
+1. W1c `H` probe (one reversible write) — independent of everything else
+2. Attendee 10's presscarve positive control (2 min, no pressure) — before any presscarve round
+3. Compressed ep11→ep10 two-ctx experiment — the #1 candidate
+4. Presscarve v2 (retain-and-reclaim + rebuilt witnesses) only after 3-static and the control gate
+
+---
+
+## 9. Dissent and open disputes (for the rebuttal round)
+
+- **Refcnt guard vintage** (A5 vs. krw-gmmu-paths §108) — same fields or different counters?
+- **A6's cursed-bypass convergence** is [SPECULATION] by its own label; the fix-build mismatch (27.2b3 vs. the 27.3 Exclaves CVEs) currently argues against the Exclaves mapping. Patchdiff of the local 27.2b images settles the convergence claim.
+- **S1's biggest kill risk** (A4's own flag): F7 is a code-path receipt, not a hardware-behavior receipt. If the silicon default-revokes GPU access on free, the whole surviving stale-write family dies regardless of TLB state. The two-ctx experiment adjudicates.
+- **p427's canary negative vs. S1:** same-ctx vs. cross-ctx staleness — the meeting's read is that p427 doesn't reach S1, but the rebuttal should confirm the VA-collision gap is real and not a rationalization.
+
+---
+
+*Meeting adjourned pending rebuttal round. Notes filed alongside the F-series register; presscarve steering dispatched to the main thread concurrently.*
