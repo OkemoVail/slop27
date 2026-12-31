@@ -122,6 +122,24 @@ K-REG                                # perCPU +0x138 ctx-registration table
 K-PANIC                              # crash-log census: presence/absence
 ```
 
+**W4 — sysctl telemetry race detector (read-only, no KRW, no transport):**
+
+Three `kern.sptm.event_counters` counters baked into stock iOS 27.0.1,
+polled before and after the relay with a single `sysctlbyname` call set:
+
+```
+K-TEL-PRE  MARKED=<n> PROCESSED=<n> UNMARKED=<n>
+K-TEL-POST MARKED=<n> PROCESSED=<n> UNMARKED=<n>  # drift = (M-P-U)post − (M-P-U)pre
+```
+
+Nonzero drift ⇒ slots left in-flight across the relay — a pre-KRW race
+signal that works even on sessions where the carriage degrades. From the
+dunkeyyfong T8130 analysis (2026-12-31 cross-ref: three
+`UAT_UNMAP_MARKED`/`UAT_UNMAP_PROCESSED`/`UAT_UNMAP_UNMARKED` counters,
+named by the SPTM state machine phases themselves). The counters are
+SoC-independent (they're SPTM firmware globals reported through kernel
+telemetry, not hardware registers); the T8150 names are identical.
+
 Census mechanics note: a census read wedge (F53-class — the SmartIO
 kobject page wedge generalizing to these reads) is recorded as
 **instrument death, no verdict**, and becomes a wedge-root-cause data
