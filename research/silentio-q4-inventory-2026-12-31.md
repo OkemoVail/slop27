@@ -155,6 +155,21 @@ region). The locator walk reaches the kobject VA by pointer-chasing
 *through other objects* (proc → task → space → entry → portObj →
 kobject) and never needs to deref the kobject itself; the census is the
 first op that must, and it dies there.
+**[CORRECTED 2026-12-31 (wedge root-cause session): the mechanism
+paragraph above is superseded by
+[`smartio-wedge-root-cause-2026-12-31.md`](smartio-wedge-root-cause-2026-12-31.md).
+The wedge signatures bifurcate: the carrier-relay wedge (signature A)
+is re-attributed to the receipted ANE burst-degradation class (F38 /
+fd-chain runs 8-9 / F40) — run 7 read the same kobject page 18 times
+clean before the 19th read wedged, refuting any address-class
+mechanism for the carrier path — while the bulk fill-hang (signature
+B) remains a live zone-class hypothesis (the GOT statics window fills
+fine in the same sessions). The `[VERIFIED]` transport *fact* (the
+wedges happened, on every boot, in the unspaced census shape) stands.
+Three controls (C1/C2/C3) are specified in the root-cause doc; the
+Q4 1-3 verdict softens from "not receiptable through current KRW
+transports" to "not receiptable through unspaced carrier bursts —
+reopenable on the C3 spacing control."]**
 
 **Consequence:** Q4 items 1–3 (staging-buffer lifetime, request-ring
 reachability, staged-VA confirmation) are not receiptable through the
