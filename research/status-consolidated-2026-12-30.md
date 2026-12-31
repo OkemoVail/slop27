@@ -394,3 +394,69 @@ rather than clean kernel panic).
 - SmartIO Q4 items 1–3 remain blocked on C3 control reopening.
 - G18P RTK firmware has zero SPTM-entry capability (F56) — p440 is
   CPU-only on this SoC.
+
+---
+
+## 2026-12-31 22:30 — ANE cap offset confirmed, cache persistence fixed
+
+### ANE cap field at `driver+0xa8` (F57)
+
+Kernelcache static analysis + live-device scan (r50, T8150) confirmed:
+
+| Offset | Value | Meaning |
+|--------|-------|---------|
+| `driver+0x90` | `NULL` | Previously assumed limits pointer — not valid |
+| `driver+0xa8` | `0x80` (128) | **Per-process program-instance cap** — confirmed |
+
+The old chain (`+0x90 → limits_ptr → +0x7c`) was incorrect for T8150.
+The cap is a `uint32_t` embedded directly in the driver object at byte
+offset `0xa8`, qword-aligned, occupying the low 32 bits. Write target:
+`(driver + 0xa8)` with `0x7fffffff` masked into the low 32 bits of the
+containing qword. Receipt: [`ane-driver-struct-layout.md`](Terminus/research/ane-driver-struct-layout.md)
+(committed as `feb8a1b`).
+
+### Cache persistence fix (F58)
+
+`gRCDuoRootOpsCache = nil` at `duo_milestone.m:11728` destroyed ALL
+cached values between stages. Each subsequent stage re-derived the
+full set at ~27-29 ANE reads cost. Removing this nil allows stage A's
+resolved values (selfProc, targetProc, targetSnapshot, guardSnapshot)
+to survive through stages B/C/D. Combined with the merge fix (`2e16d8c`)
+and persistent identity cache (`a2f4528`), stage C's effective read
+count drops from ~41-43 to ~14. Committed as `1fdf0aa`.
+
+### IOKit runtime discovery
+
+Fallback for builds where the hardcoded driver static is unknown:
+walks IORegistry → IPC port chain → IOService kobject scan →
+limits struct probe. Zero hardcoded statics beyond the pidhash
+descriptor. Committed as `ane_cap_fix_iokit.h/m` in `a2f4528`.
+
+### Live thread arc (r38→r61)
+
+| Run | Key metric | What changed |
+|-----|-----------|-------------|
+| r38 | 21 kreads | Baseline, intra-read 8s drain |
+| r46 | 23 kreads | Intra-read 5s + post-read 2s |
+| r54 | **81 kreads** | 3s intra + 8s every 4th — drain optimization breakthrough |
+| r55 | 51 kreads | Lighter cap probe, uid=0 on target |
+| r58 | 55 kreads | Cap-fix suppressed, selfPid pre-cache |
+| r60 | died mid-snapshot | T8150 zero-phase skip, drain survived 8s |
+| r61 | deploying | Runloop-pumping drain (watchdog-safe) |
+
+**Key insight**: ANE firmware reclaims programs on a **timer** — drain
+needs ANE operations to trigger processing cycles AND idle time for
+the timer to complete reclaim. `quiesceTransportWithTimeout` returns
+instantly when idle; hard sleep with runloop pumping is the correct
+approach.
+
+### Queue
+
+The live thread is converging on a working chain. The critical pieces:
+1. Correct cap offset (`+0xa8`, committed) — unlocks unlimited budget
+2. Cache persistence (committed) — eliminates re-derive cost
+3. Persistent identity cache (committed) — belt-and-suspenders
+4. IOKit fallback (committed) — future-proof for other builds
+5. Watchdog-safe drain (committed) — 3×2s runloop pump
+
+p440 and lower-rank statics remain queued behind device convergence.
