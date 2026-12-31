@@ -237,3 +237,37 @@ Spec committed:
   sessions survive) and the trigger-placement RE (ep11/retype caller
   census), both of which feed the p440 round-2 amendment if round 1
   passes.
+
+## SmartIO wedge root-cause CLOSED statically (2026-12-31) — F54
+
+Write-up: [`smartio-wedge-root-cause-2026-12-31.md`](smartio-wedge-root-cause-2026-12-31.md).
+F53's mechanism inference is superseded; the transport *fact* stands.
+
+- **Signature bifurcation:** the 12 census wedges are two mechanisms,
+  not one. Signature A (carrier: `kread64 begin` then silence, wedge
+  inside ANE `loadModelData`) vs signature B (bulk: `copyout-begin`
+  with no end and no watchdog receipt, wedge inside the kernel
+  flavor-3 fill).
+- **Signature A re-attributed to load-burst sensitivity, not the
+  kobject** — run 7's own receipt refutes address-class: 18 clean
+  reads of the same kobject page, then the 19th wedged; wedge offset
+  run-dependent (+0x90/+0x30/+0x0); same class receipted on
+  non-SmartIO reads (fd-chain runs 8/9, F38, F40). The confound: every
+  census was the session's first *unspaced* carrier burst; the walk
+  (~6s spacing) never wedges. No control was ever run.
+- **Signature B stays address-class (zone-class) live:** GOT statics
+  fill fine in the same sessions that hang on the kobject; candidate
+  = IOKit-instance kmem zone via engine-side fetch stall. Harness
+  defect receipted: wedge logs need flushed emits — last-line
+  evidence is a lower bound, not a wedge-site receipt.
+- **Controls C1/C2/C3 specified** (one session decides both): C1
+  same-shape burst census on portObj; C2 bulk window on a different
+  tagged zone; C3 walk-spaced kobject census — C3 landing **reopens
+  Q4 items 1–3** and conditionally unblocks F42/F49.
+- **jinsb public cross-ref** (`github.com/34306/jinsb`, GPL-3.0,
+  vendors the same ANE-carrier family): their load contract names
+  reject/late-store flakiness as expected states — second-implementation
+  receipt for the state-class attribution; our krw.m line-diff shows
+  we already have every settle/verify/retry they have (no missing-fix
+  explanation); the "+0x90 boundary" claim rejected as relay-vs-target
+  offset numerology.
