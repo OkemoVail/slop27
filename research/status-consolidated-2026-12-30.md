@@ -271,3 +271,40 @@ F53's mechanism inference is superseded; the transport *fact* stands.
   we already have every settle/verify/retry they have (no missing-fix
   explanation); the "+0x90 boundary" claim rejected as relay-vs-target
   offset numerology.
+
+## Trigger-placement census CLOSED statically (2026-12-31) — F55
+
+Write-up:
+[`trigger-placement-ctxid-census-2026-12-31.md`](trigger-placement-ctxid-census-2026-12-31.md).
+
+- **The ctx-pool driver chain decoded end-to-end on T8150:** userland
+  Metal → `AGXSecureGart::registerContextID` (entry
+  `0xfffffe000857e94c`) → mode-flag route (`0xfffffe000b902e0`,
+  init-time `(accel+0x19b58)&1`, boot-fixed) → auth-GOT stubs → XNU
+  IOUAT CTXID pair → `pmap_iommu_ioctl` 0xBEE0/0xBEE1 → SPTM ep10/ep11.
+  Kernel-side BL census: ZERO direct callers of the pair (wrapper
+  vtable dispatch only) — the Q4 §1.3 bind receipt, now confirmed from
+  the kernel side.
+- **Verdict:** the interleaving is driven exclusively by
+  registerContextID register/unregister. Ctx-create (~40 ms, p429) and
+  ctx-free (external SIGKILL, p438) are the attacker-timed triggers —
+  **the p440 resident-claim relay is mechanism-correct against the
+  decoded chain.** The retype-site interleaving has no app-drivable
+  trigger beyond the F52-closed pressure geometry.
+- **New witnesses for p440's census sessions:** (1) GOT route-read
+  slots `0xfffffe0007f39b0/b8` (statics, same-boot mode=1
+  confirmation); (2) **the IOUAT debug-mask byte
+  `0xfffffe000b8b2a88` — both CTXID prologues gate their debug log on
+  its bit1; a KRW OR-write lights a kernel log line on every
+  SET/REMOVE ioctl** (rowanwang67's A15-class receipt, now
+  T8150-addressed) — the cheapest call-time witness; (3) the
+  H-region flush slots (`0xfffffe7511120000` base, p428) remain the
+  only in-window premature-completed oracle.
+
+**Device queue now:** (1) C1/C2/C3 wedge controls (one session, decides
+Q4 items 1–3 reopenability and the census-session protocol for
+everything else); (2) p440 round 1 (H1+H2) with the spaced-read census
+protocol + the F55 witnesses; (3) Q4 items 1–3 revisited iff C3 lands.
+Static queue: T8150 IOUAT debug-mask confirmation is already done
+(F55 §5); remaining lower-rank statics (other DMA shims, FTE indexing,
+DART table-3, mailbox doorbell) unchanged.
