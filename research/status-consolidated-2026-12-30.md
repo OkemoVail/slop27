@@ -308,3 +308,89 @@ protocol + the F55 witnesses; (3) Q4 items 1–3 revisited iff C3 lands.
 Static queue: T8150 IOUAT debug-mask confirmation is already done
 (F55 §5); remaining lower-rank statics (other DMA shims, FTE indexing,
 DART table-3, mailbox doorbell) unchanged.
+
+---
+
+## 2026-12-31 — ANE cap fix, pre-cache merge, live chain status
+
+### The ANE budget problem (T8150)
+
+The ANE firmware enforces a **per-process program-instance limit** of ~100.
+The Terminus JB chain burns ~60 just to bootstrap KRW. Stage C (RemoteCall
+root operations) needs another 25–40 reads, each burning 1–3 ANE programs.
+Without intervention, stage C overflows the budget, the ANE daemon returns
+code 54 ("transient resource error"), and the chain stalls until a tag-check
+panic tears the process down (~26s later).
+
+On T8150 (iPhone18,4 / A19 Pro):
+
+- **Socket carrier reads** are **disabled** — `gSocketT8150` gates them off
+  because the mbuf MTE probe panics on tag mismatches.
+- **Bulk read sessions** are **skipped** — DMA copyout panics on MTE tags.
+- **All reads** route through `cleanReadAtAddress` → ANE model load → DMA
+  read → program instance burned (1–3 per read).
+
+### Subagent findings (four parallel agents)
+
+| # | Track | Key finding | File |
+|---|-------|------------|------|
+| 1 | **Stage C read budget** | 14 reads in stage C setup (thread port, TRO, guard writes, helpers, ctid, mutex). Uncached reads from stage B push this to ~21–24. | `Terminus/research/stage-c-read-budget.md` |
+| 2 | **Socket carrier read feasibility** | Path exists at `krw_kreadbuf:360` and `krw.m:8009` but is T8150-gated. Non-rootops duo path (`RCIOWorkerReadSessionBegin`) rejects when carrier is active — a one-line fix converts the rejection. | `Terminus/research/socket-carrier-read-feasibility.md` |
+| 3 | **ANE cap fix wiring** | Designed and implemented: driver object → limits pointer (+0x90) → cap field (+0x7c). Six-stage fix: resolve driver, select primitives, read limits, read cap, write 0x7fffffff, verify. Three read paths: socket → bulk → cleanRead fallback. Two write paths: socket exact → ANE bootstrap. | `Terminus/research/ane-cap-fix-design.md` |
+| 4 | **Pre-cache optimization** | 39–51 ANE programs saveable via pre-caching selfProc, targetProc, self/target slides, ucred/sandbox/kernelUID. Critical bug: `gRCDuoRootOpsCache` **unconditionally overwritten** at stage-start (`duo_milestone.m:11699`), destroying all `krw_duo_precache_rootops` entries. | `Terminus/research/precache-optimization-pass.md` |
+
+### Implemented fixes (committed to Terminus `main`)
+
+**Commit `2e16d8c` — ANE cap fix + pre-cache merge:**
+
+- **`sources/krw/ane_cap_fix.h` / `ane_cap_fix.m`** (new): `krw_fix_ane_cap()`
+  — resolves the ANE kernel driver's per-process limits struct and raises the
+  cap field from default 0x80 to 0x7fffffff. Per-profile driver-object table
+  with `iphone18,4-24a446` → `0xfffffe000b8b4380`. T8150 fallback: when
+  neither socket carrier nor bulk session is active, reads use `cleanRead`
+  (~3–9 ANE) and writes use `bootstrapWrite64` (~1–2 ANE). Total investment
+  ~4–11 ANE programs to unlock unlimited budget.
+
+- **`sources/krw/krw.m`**: wired `krw_fix_ane_cap()` into `initializeWithError`
+  after the socket-carrier/MTE block and before the JB chain. **Non-fatal**
+  on T8150 — proceeds with default cap on failure.
+
+- **`sources/remotecall/duo_milestone.m`**: fixed `gRCDuoRootOpsCache` merge.
+  Previously, `krw_duo_remotecall_rootops_stage` unconditionally overwrote
+  the cache dict, destroying all pre-cached values. Now snaps the existing
+  dict **before** overwriting and merges entries not present in the incoming
+  `cachedValues`.
+
+- **`Terminus.xcodeproj/project.pbxproj`**: added `ane_cap_fix.h/m` to
+  the krw source group and build phases.
+
+**Commit `890cba7` — Device-side improvements:** transport retries,
+probe plan expansions, duo worker I/O protocol, sptm_panic integration,
+`--no-kaslr-cache` flag gate.
+
+**Commit `4c5abd1` — New source files:** `sptm_panic.h/m` (SPTM FTE
+panic trigger), `sandbox_token.h/m` (MTE fix IOKit sandbox escape).
+
+### Live thread status ([Evening. I am back, whats new](t3-thread://v2/e02a2b87-bdf0-4249-be04-44f3dd4157e0/8412632d-7e50-47a5-97c3-b4b4ace7f94f))
+
+The live chain on T8150 is hitting **stale KASLR cache** issues — the
+pidhash read returns zero because the cache is from an earlier boot
+(r38's derivation). The agent is forcing a fresh derivation. Stage C
+reached 21 kreads in the best run before dying (likely app kill/jetsam
+rather than clean kernel panic).
+
+**Next steps on-device:**
+1. Pull the ANE cap fix + pre-cache merge from this workspace
+2. Rebuild Terminus with the new sources
+3. Run with fresh KASLR derivation + ANE cap raised + pre-cached values
+4. Expected: stage C survives past the ANE budget cliff, completing the
+   borrowed-root / RemoteCall chain
+
+### Remaining slop27 statics
+
+- Lower-rank statics (other DMA shims, FTE-indexing RE, DART table-3)
+  remain queued behind p440/C3 controls.
+- p440 round 1 still queued behind witness validation.
+- SmartIO Q4 items 1–3 remain blocked on C3 control reopening.
+- G18P RTK firmware has zero SPTM-entry capability (F56) — p440 is
+  CPU-only on this SoC.
