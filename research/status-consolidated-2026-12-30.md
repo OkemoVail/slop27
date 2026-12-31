@@ -175,3 +175,38 @@ disassembly (F10's t8110dart table 3).
   silentIO work is tagged **INTEGRATION** (public technique).
 - No exploit code in `slop27`; receipt-driven only.
 - Newer corrections supersede older entries; status tags preserved.
+
+## SmartIO Q4 device session CLOSED (2026-12-31 ~09:00 HKT) — F53
+
+The Q4 live-chain session completed its adjudication after the ANE-jam
+recovery work:
+
+- **Item 4 (ISP auth-GOT): CLOSED, double-receipted.** Census runs 20/25
+  (both same-boot-verified via slide cross-check) read the full 0xc8 GOT
+  window: 25 PAC-signed kernel-text slots into ISP kext text. The GOT is
+  live-resolved at runtime; the staging-geometry §6 field-offset question
+  is settled.
+- **Items 1–3 (staging lifetime, ring reachability, staged VA): KILLED by
+  transport, not target.** The locator walk lands every boot (7/7,
+  `stale_reads=0`), but the first op that must deref the AppleSmartIO
+  kobject itself dies — carrier relay AND bulk flavor-3 window, 8 census
+  attempts, 4 harness designs. Run 34 is the clean kill: fresh session,
+  same-boot verified, bulk session ended `rc=0`, first carrier read of
+  `kobject+0x0` hung forever with no watchdog receipt, process alive.
+- **Consequence:** Q4 items 1–3 are not receiptable through current KRW
+  transports on this hardware/build. F42 (patchbay endgame) and F49
+  (delivery check) stay blocked pending a surviving transport, a non-KRW
+  observability route, or full-offline static resolution. The
+  session-split pattern (`silocate` walk + `silocensus` census, ctx file
+  with boot-anchor slide cross-check) is receipted for future two-phase
+  device work.
+- Full run table and adjudication: `research/silentio-q4-inventory-2026-12-31.md`
+  §4; F53 in the master findings register.
+
+**Campaign state after Q4:** both cursed-race geometries negative (F50/F52),
+SmartIO write-side unreachable through the request-ring seam (Q2c), Q4
+runtime items 1–3 transport-killed (F53), Q4 item 4 closed. Remaining open
+threads: the ep10 SET_CTX_ID SPTM-protocol seam interval (F36/F47 — the
+untested harness-free geometry), F14's stale-access conversion hypothesis,
+and the lower-rank static follow-ups (write-side hunt on other DMA shims,
+FTE indexing, DART table-3 census, mailbox doorbell decode).
