@@ -210,3 +210,30 @@ threads: the ep10 SET_CTX_ID SPTM-protocol seam interval (F36/F47 — the
 untested harness-free geometry), F14's stale-access conversion hypothesis,
 and the lower-rank static follow-ups (write-side hunt on other DMA shims,
 FTE indexing, DART table-3 census, mailbox doorbell decode).
+
+## p440 spec written (2026-12-31, post-Q4) — the ep10 torn-pair interval
+
+Spec committed:
+[`p440-ep10-torn-pair-interval-spec.md`](p440-ep10-torn-pair-interval-spec.md).
+
+- **Geometry:** the SPTM-protocol seam itself, harness-free — the last
+  untested cursed-race surface. Resident-claim relay (V with a live ctx +
+  C ctx-less, both pre-launched; Mac drives the kill→claim), no
+  dead-ctx writer by construction so F50 does not transfer as a kill.
+- **H1:** compressed ep11→ep10 interval (<500 ms, the meeting §6 #1
+  demand p431's 9-second fresh-launch shape never receipted).
+  **H2:** on-hardware confirm of find-first-free slot re-claim (§10.8
+  static). **H3 (armed, deferred):** GPU-visible anomaly channels — the
+  only way the ns-scale torn pair is observable at all is through its
+  consumption; direct catch is receipt-hard and out of round-1 scope.
+- **Five gates PASS on the whiteboard** (the p438/p439 pattern), with
+  two stated restrictions: gate-5 H3 system-side (not ours to
+  liveness-receipt) and gate-2 no-residue-channel-in-round-1.
+- **Explicit kills K1–K5**, including K3: a census transport wedge
+  (F53-class) is instrument death, no verdict, and doubles as a
+  wedge-root-cause data point.
+- **Queue:** p440 build/run is the next device work, **behind** the
+  SmartIO wedge root-cause static work (it decides whether the census
+  sessions survive) and the trigger-placement RE (ep11/retype caller
+  census), both of which feed the p440 round-2 amendment if round 1
+  passes.
